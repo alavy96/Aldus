@@ -13,6 +13,7 @@ import { resolvePressStateClass } from '@/components/ui';
 import { sheetEnter, sheetExit } from '@/components/ui/motion';
 import { useThemeColors } from '@/components/ui/theme';
 import { Pressable, ScrollView, Text, View } from '@/components/ui/tw';
+import { useDuoHinge } from '@/hooks/useDuoHinge';
 
 export type MoreSheetLink = { label: string; href: string; icon: AppIconName };
 
@@ -45,6 +46,7 @@ export function MoreSheet({
   const translateY = useSharedValue(0);
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const duo = useDuoHinge();
 
   useEffect(() => {
     if (visible) translateY.set(0);
@@ -100,7 +102,12 @@ export function MoreSheet({
               role="dialog"
               accessibilityLabel="More"
               className="rounded-t-[28px] bg-canvas px-4 pt-2.5"
-              style={{ paddingBottom: bottomInset + 16, maxHeight: height - insets.top - 16 }}
+              style={{
+                paddingBottom: bottomInset + 16,
+                marginLeft: insets.left,
+                marginRight: insets.right,
+                maxHeight: height - Math.max(insets.top + 16, duo.hasVerticalBar ? 172 : 16),
+              }}
             >
               <View {...dragResponder.panHandlers}>
                 <View

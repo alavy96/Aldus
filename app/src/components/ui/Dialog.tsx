@@ -113,8 +113,13 @@ export function Dialog({
       }
     >
       <View
-        className="flex-row items-center justify-between gap-4 border-b border-line px-6 py-3"
-        style={fullScreen ? { paddingTop: insets.top + 8, paddingBottom: 8 } : undefined}
+        className="flex-row items-center justify-between gap-4 border-b border-line py-3"
+        style={{
+          paddingTop: fullScreen ? insets.top + 8 : undefined,
+          paddingBottom: fullScreen ? 8 : undefined,
+          paddingLeft: fullScreen ? Math.max(24, insets.left + 16) : 24,
+          paddingRight: fullScreen ? Math.max(24, insets.right + 16) : 24,
+        }}
       >
         <Text
           nativeID={titleId}
@@ -134,7 +139,15 @@ export function Dialog({
         ) : null}
       </View>
       <ScrollView
-        className={fullScreen ? 'min-h-0 flex-1 px-5 py-4' : 'min-h-0 flex-shrink px-6 py-4'}
+        className={fullScreen ? 'min-h-0 flex-1 py-4' : 'min-h-0 flex-shrink px-6 py-4'}
+        style={
+          fullScreen
+            ? {
+                paddingLeft: Math.max(20, insets.left + 16),
+                paddingRight: Math.max(20, insets.right + 16),
+              }
+            : undefined
+        }
         contentContainerClassName={fullScreen && scrollHint ? 'pb-20' : 'pb-4'}
         contentInset={{ bottom: fullScreen ? insets.bottom : 0 }}
         scrollIndicatorInsets={{ bottom: fullScreen ? insets.bottom : 0 }}
@@ -193,6 +206,14 @@ export function Dialog({
               : bottomSheet
                 ? 'flex-1 items-center justify-end'
                 : 'flex-1 items-center justify-center p-4'
+          }
+          style={
+            !fullScreen
+              ? {
+                  paddingLeft: Math.max(bottomSheet ? 0 : 16, insets.left),
+                  paddingRight: Math.max(bottomSheet ? 0 : 16, insets.right),
+                }
+              : undefined
           }
         >
           {/*

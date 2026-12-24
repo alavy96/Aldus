@@ -10,7 +10,12 @@
 #import <UIKit/UIViewReservedRegion.h>
 #endif
 
+#if __has_include(<UIKit/UIVerticalBarEdge.h>)
+#import <UIKit/UIVerticalBarEdge.h>
+#endif
+
 static char kAldusDuoHingeInteractionKey;
+static char kAldusDuoObserverViewKey;
 
 static NSString *AldusHingeStatusString(NSInteger rawStatus) {
   switch (rawStatus) {
@@ -25,6 +30,73 @@ static NSString *AldusHingeStatusString(NSInteger rawStatus) {
   }
 }
 
+static NSString *AldusVerticalBarEdgeString(NSInteger rawEdge) {
+  switch (rawEdge) {
+    case 1:
+      return @"leading";
+    case 2:
+      return @"trailing";
+    default:
+      return @"unspecified";
+  }
+}
+
+static NSDictionary *AldusRectDictionary(CGRect rect) {
+  return @{
+    @"x": @(rect.origin.x),
+    @"y": @(rect.origin.y),
+    @"width": @(rect.size.width),
+    @"height": @(rect.size.height),
+  };
+}
+
+typedef void (^AldusObserverUpdateBlock)(UIView *observerView);
+
+/**
+ * Passthrough view added to active UIWindows so UIKit automatically tracks
+ * UIViewReservedRegion changes (division + occlusion) via -layoutSubviews
+ * and verticalBarEdge changes via trait change registration.
+ */
+@interface AldusDuoObserverView : UIView
+@property (nonatomic, copy) AldusObserverUpdateBlock onUpdate;
+- (instancetype)initWithFrame:(CGRect)frame onUpdate:(AldusObserverUpdateBlock)onUpdate;
+@end
+
+@implementation AldusDuoObserverView
+
+- (instancetype)initWithFrame:(CGRect)frame onUpdate:(AldusObserverUpdateBlock)onUpdate {
+  if (self = [super initWithFrame:frame]) {
+    _onUpdate = [onUpdate copy];
+    self.userInteractionEnabled = NO;
+    self.backgroundColor = [UIColor clearColor];
+    self.opaque = NO;
+    self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+#if __has_include(<UIKit/UIVerticalBarEdge.h>)
+    if (@available(iOS 27.1, *)) {
+      __weak typeof(self) weakSelf = self;
+      [self registerForTraitChanges:UITraitCollection.systemTraitsAffectingVerticalBarEdge
+                        withHandler:^(__kindof id<UITraitEnvironment> traitEnvironment,
+                                      UITraitCollection *previousCollection) {
+                          __strong typeof(weakSelf) strongSelf = weakSelf;
+                          if (strongSelf && strongSelf.onUpdate) {
+                            strongSelf.onUpdate(strongSelf);
+                          }
+                        }];
+    }
+#endif
+  }
+  return self;
+}
+
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  if (self.onUpdate) {
+    self.onUpdate(self);
+  }
+}
+
+@end
+
 @implementation AldusDuoHinge {
   BOOL _hasListeners;
   BOOL _started;
@@ -33,6 +105,8 @@ static NSString *AldusHingeStatusString(NSInteger rawStatus) {
   CGFloat _angle;
   CGRect _creaseRect;
   BOOL _hasCreaseRect;
+  NSInteger _verticalBarEdge;
+  NSArray<NSDictionary *> *_occlusionRegions;
 }
 
 RCT_EXPORT_MODULE(AldusDuoHinge);
@@ -51,6 +125,8 @@ RCT_EXPORT_MODULE(AldusDuoHinge);
     _angle = 0;
     _creaseRect = CGRectZero;
     _hasCreaseRect = NO;
+    _verticalBarEdge = 0;
+    _occlusionRegions = @[];
     dispatch_async(dispatch_get_main_queue(), ^{
       [self attachToActiveWindows];
     });
@@ -77,18 +153,15 @@ RCT_EXPORT_MODULE(AldusDuoHinge);
 - (NSDictionary *)currentStatePayload {
   id crease = [NSNull null];
   if (_hasCreaseRect && !CGRectIsEmpty(_creaseRect)) {
-    crease = @{
-      @"x": @(_creaseRect.origin.x),
-      @"y": @(_creaseRect.origin.y),
-      @"width": @(_creaseRect.size.width),
-      @"height": @(_creaseRect.size.height),
-    };
+    crease = AldusRectDictionary(_creaseRect);
   }
   return @{
     @"isFoldableIPhone": @(_isFoldableIPhone),
     @"hingeStatus": AldusHingeStatusString(_hingeStatus),
     @"angle": @(_angle),
     @"creaseRect": crease,
+    @"verticalBarEdge": AldusVerticalBarEdgeString(_verticalBarEdge),
+    @"occlusionRegions": _occlusionRegions ?: @[],
   };
 }
 
@@ -109,68 +182,155 @@ RCT_EXPORT_METHOD(getState:(RCTPromiseResolveBlock)resolve
   [self attachToActiveWindows];
 }
 
-- (void)updateCreaseRectFromWindow:(UIWindow *)window {
+- (void)enforceHiddenNavigationBarsInController:(UIViewController *)vc {
+  if (!vc) return;
+  if ([vc isKindOfClass:[UINavigationController class]]) {
+    UINavigationController *nav = (UINavigationController *)vc;
+    if (!nav.navigationBarHidden) {
+      [nav setNavigationBarHidden:YES animated:NO];
+    }
+    if (!nav.navigationBar.hidden) {
+      nav.navigationBar.hidden = YES;
+    }
+    nav.navigationBar.userInteractionEnabled = NO;
+  }
+  if (!vc.navigationItem.hidesBackButton) {
+    vc.navigationItem.hidesBackButton = YES;
+  }
+  for (UIViewController *child in vc.childViewControllers) {
+    [self enforceHiddenNavigationBarsInController:child];
+  }
+  if (vc.presentedViewController && vc.presentedViewController != vc) {
+    [self enforceHiddenNavigationBarsInController:vc.presentedViewController];
+  }
+}
+
+- (BOOL)updateRegionsAndTraitsFromView:(UIView *)view {
+  if (view.window.rootViewController) {
+    [self enforceHiddenNavigationBarsInController:view.window.rootViewController];
+  }
+  BOOL changed = NO;
+
 #if __has_include(<UIKit/UIViewReservedRegion.h>)
   if (@available(iOS 27.1, *)) {
-    NSArray<UIViewReservedRegion *> *regions =
-        [window reservedRegionsOfKind:[UIViewReservedRegionKind divisionRegionKind]];
-    for (UIViewReservedRegion *region in regions) {
+    // Querying reservedRegionsOfKind: from -layoutSubviews opts into UIKit automatic tracking.
+    CGRect nextCrease = CGRectZero;
+    BOOL nextHasCrease = NO;
+    NSArray<UIViewReservedRegion *> *divisionRegions =
+        [view reservedRegionsOfKind:[UIViewReservedRegionKind divisionRegionKind]];
+    for (UIViewReservedRegion *region in divisionRegions) {
       if (region.isActive && !CGRectIsEmpty(region.frame)) {
-        _creaseRect = region.frame;
-        _hasCreaseRect = YES;
-        return;
+        nextCrease = region.frame;
+        nextHasCrease = YES;
+        break;
       }
     }
-    _creaseRect = CGRectZero;
-    _hasCreaseRect = NO;
+    if (nextHasCrease != _hasCreaseRect || !CGRectEqualToRect(nextCrease, _creaseRect)) {
+      _creaseRect = nextCrease;
+      _hasCreaseRect = nextHasCrease;
+      changed = YES;
+    }
+
+    NSMutableArray<NSDictionary *> *nextOcclusions = [NSMutableArray array];
+    NSArray<UIViewReservedRegion *> *occlusionRegions =
+        [view reservedRegionsOfKind:[UIViewReservedRegionKind occlusionRegionKind]];
+    for (UIViewReservedRegion *region in occlusionRegions) {
+      if (region.isActive && !CGRectIsEmpty(region.frame)) {
+        [nextOcclusions addObject:AldusRectDictionary(region.frame)];
+      }
+    }
+    if (![_occlusionRegions isEqualToArray:nextOcclusions]) {
+      _occlusionRegions = [nextOcclusions copy];
+      changed = YES;
+    }
   }
 #endif
+
+#if __has_include(<UIKit/UIVerticalBarEdge.h>)
+  if (@available(iOS 27.1, *)) {
+    NSInteger nextEdge = (NSInteger)view.traitCollection.verticalBarEdge;
+    if (nextEdge != _verticalBarEdge) {
+      _verticalBarEdge = nextEdge;
+      changed = YES;
+    }
+    if (nextEdge != 0 && !_isFoldableIPhone) {
+      _isFoldableIPhone = YES;
+      changed = YES;
+    }
+  }
+#endif
+
+  return changed;
 }
 
 - (void)attachToActiveWindows {
+  if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) {
+    return;
+  }
+  if (!_started) {
+    _started = YES;
+    NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+    [nc addObserver:self
+           selector:@selector(handleWindowOrSceneChange:)
+               name:UIWindowDidBecomeKeyNotification
+             object:nil];
+    [nc addObserver:self
+           selector:@selector(handleWindowOrSceneChange:)
+               name:UISceneDidActivateNotification
+             object:nil];
+    [nc addObserver:self
+           selector:@selector(handleWindowOrSceneChange:)
+               name:UIDeviceOrientationDidChangeNotification
+             object:nil];
+  }
+  for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+    if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+    UIWindowScene *windowScene = (UIWindowScene *)scene;
+    if (![windowScene.session.role isEqualToString:UIWindowSceneSessionRoleApplication]) continue;
+    for (UIWindow *window in windowScene.windows) {
+      [self installObserverIfNeededInWindow:window];
 #if __has_include(<UIKit/UIHingeInteraction.h>)
-  if (@available(iOS 27.1, *)) {
-    if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPhone) {
-      return;
-    }
-    if (!_started) {
-      _started = YES;
-      NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
-      [nc addObserver:self
-             selector:@selector(handleWindowOrSceneChange:)
-                 name:UIWindowDidBecomeKeyNotification
-               object:nil];
-      [nc addObserver:self
-             selector:@selector(handleWindowOrSceneChange:)
-                 name:UISceneDidActivateNotification
-               object:nil];
-      [nc addObserver:self
-             selector:@selector(handleWindowOrSceneChange:)
-                 name:UIDeviceOrientationDidChangeNotification
-               object:nil];
-    }
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-      if (![scene isKindOfClass:[UIWindowScene class]]) continue;
-      UIWindowScene *windowScene = (UIWindowScene *)scene;
-      if (![windowScene.session.role isEqualToString:UIWindowSceneSessionRoleApplication]) continue;
-      for (UIWindow *window in windowScene.windows) {
-        [self installIfNeededInWindow:window];
-        if (!window.isHidden) {
-          CGRect prevCrease = _creaseRect;
-          BOOL prevHasCrease = _hasCreaseRect;
-          [self updateCreaseRectFromWindow:window];
-          if (prevHasCrease != _hasCreaseRect || !CGRectEqualToRect(prevCrease, _creaseRect)) {
-            [self emitState];
-          }
+      if (@available(iOS 27.1, *)) {
+        [self installHingeIfNeededInWindow:window];
+      }
+#endif
+      if (!window.isHidden) {
+        UIView *observer = objc_getAssociatedObject(window, &kAldusDuoObserverViewKey);
+        UIView *targetView = observer ?: window;
+        if ([self updateRegionsAndTraitsFromView:targetView]) {
+          [self emitState];
         }
       }
     }
   }
-#endif
+}
+
+- (void)installObserverIfNeededInWindow:(UIWindow *)window {
+  if (objc_getAssociatedObject(window, &kAldusDuoObserverViewKey) != nil) {
+    return;
+  }
+  __weak typeof(self) weakSelf = self;
+  AldusDuoObserverView *observer =
+      [[AldusDuoObserverView alloc] initWithFrame:window.bounds
+                                         onUpdate:^(UIView *observerView) {
+                                           __strong typeof(weakSelf) strongSelf = weakSelf;
+                                           if (!strongSelf) return;
+                                           UIWindow *hostWindow = observerView.window;
+                                           if (!hostWindow || hostWindow.isHidden) return;
+                                           if ([strongSelf updateRegionsAndTraitsFromView:observerView]) {
+                                             [strongSelf emitState];
+                                           }
+                                         }];
+  objc_setAssociatedObject(window,
+                           &kAldusDuoObserverViewKey,
+                           observer,
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  [window addSubview:observer];
+  [observer setNeedsLayout];
 }
 
 #if __has_include(<UIKit/UIHingeInteraction.h>)
-- (void)installIfNeededInWindow:(UIWindow *)window API_AVAILABLE(ios(27.1)) {
+- (void)installHingeIfNeededInWindow:(UIWindow *)window API_AVAILABLE(ios(27.1)) {
   if (objc_getAssociatedObject(window, &kAldusDuoHingeInteractionKey) != nil) {
     return;
   }
@@ -186,28 +346,33 @@ RCT_EXPORT_METHOD(getState:(RCTPromiseResolveBlock)resolve
           return;
         }
         UIHinge *hinge = update.hinge;
-        if (!hinge) return;
-
         BOOL changed = NO;
-        if (!strongSelf->_isFoldableIPhone) {
-          strongSelf->_isFoldableIPhone = YES;
-          changed = YES;
+
+        if (!hinge) {
+          if (strongSelf->_hingeStatus != 0 || strongSelf->_angle != 0) {
+            strongSelf->_hingeStatus = 0;
+            strongSelf->_angle = 0;
+            changed = YES;
+          }
+        } else {
+          if (!strongSelf->_isFoldableIPhone) {
+            strongSelf->_isFoldableIPhone = YES;
+            changed = YES;
+          }
+          NSInteger nextStatus = (NSInteger)hinge.status;
+          if (strongSelf->_hingeStatus != nextStatus) {
+            strongSelf->_hingeStatus = nextStatus;
+            changed = YES;
+          }
+          CGFloat nextAngle = hinge.angle;
+          if (fabs(strongSelf->_angle - nextAngle) > 0.05) {
+            strongSelf->_angle = nextAngle;
+            changed = YES;
+          }
         }
-        NSInteger nextStatus = (NSInteger)hinge.status;
-        if (strongSelf->_hingeStatus != nextStatus) {
-          strongSelf->_hingeStatus = nextStatus;
-          changed = YES;
-        }
-        CGFloat nextAngle = hinge.angle;
-        if (fabs(strongSelf->_angle - nextAngle) > 0.05) {
-          strongSelf->_angle = nextAngle;
-          changed = YES;
-        }
-        CGRect prevCrease = strongSelf->_creaseRect;
-        BOOL prevHasCrease = strongSelf->_hasCreaseRect;
-        [strongSelf updateCreaseRectFromWindow:attachedWindow];
-        if (prevHasCrease != strongSelf->_hasCreaseRect ||
-            !CGRectEqualToRect(prevCrease, strongSelf->_creaseRect)) {
+
+        UIView *observer = objc_getAssociatedObject(attachedWindow, &kAldusDuoObserverViewKey);
+        if ([strongSelf updateRegionsAndTraitsFromView:(observer ?: attachedWindow)]) {
           changed = YES;
         }
         if (changed) {

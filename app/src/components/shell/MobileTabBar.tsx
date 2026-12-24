@@ -21,6 +21,8 @@ export function MobileTabBar({
   links,
   isActive,
   bottomInset,
+  leftInset = 0,
+  rightInset = 0,
   sheetOpen,
   moreSelected,
   onOpenSheet,
@@ -28,6 +30,8 @@ export function MobileTabBar({
   links: MobileTabLink[];
   isActive: (href: string) => boolean;
   bottomInset: number;
+  leftInset?: number;
+  rightInset?: number;
   sheetOpen: boolean;
   moreSelected: boolean;
   onOpenSheet: () => void;
@@ -35,8 +39,12 @@ export function MobileTabBar({
   return (
     <View
       accessibilityRole="tablist"
-      className="w-full flex-row justify-around border-t border-line-subtle bg-canvas px-2 pt-1.5"
-      style={{ paddingBottom: bottomInset + 4 }}
+      className="w-full flex-row justify-around border-t border-line-subtle bg-canvas pt-1.5"
+      style={{
+        paddingBottom: bottomInset + 4,
+        paddingLeft: Math.max(8, leftInset),
+        paddingRight: Math.max(8, rightInset),
+      }}
     >
       {links.map((link) => (
         <MobileTab

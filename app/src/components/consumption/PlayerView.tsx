@@ -148,11 +148,12 @@ export function PlayerView({
   const headerLayout = headerSwitching && Platform.OS !== 'web' ? layoutShift : undefined;
   const coverLayout = headerSwitching ? layoutShift : undefined;
   const controlsLocked = restoringPlace || Boolean(pausedReason);
-  // Leave room for the header, home indicator, and large text; short screens can scroll.
-  const listeningContentHeight = Math.max(
-    620 * Math.max(1, fontScale),
-    listeningHeight - insets.bottom - 40,
-  );
+  // Leave room for the header, home indicator, and large text; fit shorter unfolded Duo screens
+  // cleanly without clipping the bottom controls behind the home indicator.
+  const compactPlayerHeight = listeningHeight > 0 && listeningHeight < 640 && fontScale <= 1.15;
+  const listeningContentHeight = compactPlayerHeight
+    ? Math.max(460, listeningHeight - insets.bottom - 20)
+    : Math.max(620 * Math.max(1, fontScale), listeningHeight - insets.bottom - 40);
   // The scrubber and controls are pinned to the bottom of a fixed-height page in both modes, so
   // they never move; the cover takes whatever room is left above them.
   const coverRoom = topHeight - textHeight - COVER_SPACING;
@@ -182,8 +183,9 @@ export function PlayerView({
     else setReadAlongEnabled(!readAlongEnabled);
   }
 
+  const tabletopHeaderOffset = insets.top + (windowWidth < 600 ? 44 : 70);
   const tabletopTopHeight = duo.isTabletop
-    ? Math.max(180, duo.tabletopTopHeight - insets.top - 52)
+    ? Math.max(180, duo.tabletopTopHeight - tabletopHeaderOffset)
     : undefined;
 
   return selectedAudio ? (
@@ -195,7 +197,11 @@ export function PlayerView({
       className="flex-1"
       onLayout={(event) => setListeningHeight(event.nativeEvent.layout.height)}
       contentContainerClassName={duo.isTabletop ? 'w-full flex-1' : 'w-full flex-grow pt-4'}
-      contentContainerStyle={{ paddingBottom: duo.isTabletop ? insets.bottom + 12 : insets.bottom + 24 }}
+      contentContainerStyle={{
+        paddingBottom: duo.isTabletop ? insets.bottom + 12 : insets.bottom + 24,
+        paddingLeft: insets.left,
+        paddingRight: insets.right,
+      }}
     >
       <View
         className={
@@ -341,7 +347,9 @@ export function PlayerView({
                 />
               </View>
             ) : null}
-            <View className="mt-5 w-full flex-row items-center justify-center gap-10">
+            <View
+              className={`${compactPlayerHeight ? 'mt-3' : 'mt-5'} w-full flex-row items-center justify-center gap-10`}
+            >
               <IconButton
                 icon="skipBack"
                 label="Rewind 15 seconds"

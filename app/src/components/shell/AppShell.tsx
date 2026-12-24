@@ -9,6 +9,8 @@ import { resolvePressStateClass } from '@/components/ui';
 import { useThemeColors } from '@/components/ui/theme';
 import { MobileTabBar } from './MobileTabBar';
 import { MoreSheet } from './MoreSheet';
+import { DuoVerticalDock, type DuoDockAction } from './DuoVerticalDock';
+import { useDuoHinge } from '@/hooks/useDuoHinge';
 import { Pressable, Text, View } from '@/components/ui/tw';
 import { api } from '@/lib/api';
 import {
@@ -57,8 +59,10 @@ function AppShellChrome() {
   const colors = useThemeColors();
   const path = usePathname();
   const insets = useSafeAreaInsets();
+  const duo = useDuoHinge();
   const desktop = useWindowDimensions().width >= 820;
   const immersive = path.startsWith('/consume/');
+  const useDuoNavDock = !desktop && !immersive && duo.hasVerticalBar;
   const [sheetOpen, setSheetOpen] = useState(false);
   const unreadNotifications = useUnreadNotificationCount();
   const [originPath, setOriginPath] = useState('/books');
@@ -126,6 +130,30 @@ function AppShellChrome() {
     setSheetOpen(true);
   }
   const closeSheet = useCallback(() => setSheetOpen(false), []);
+  const moreSelected =
+    navigationPath.startsWith('/account') ||
+    adminLinks.some((link) => isActive(navigationPath, link.href));
+  const duoNavActions: DuoDockAction[] = [
+    ...consumerLinks
+      .filter((link) => link.href !== '/account')
+      .map((link) => ({
+        id: link.href,
+        label: link.label,
+        shortLabel: link.label,
+        icon: link.icon,
+        badge: link.badge,
+        selected: isActive(navigationPath, link.href),
+        onPress: () => router.navigate(link.href as Href),
+      })),
+    {
+      id: 'more',
+      label: 'More',
+      shortLabel: 'More',
+      icon: 'more',
+      selected: sheetOpen || moreSelected,
+      onPress: openSheet,
+    },
+  ];
 
   return (
     <View className="min-h-full flex-1 flex-row bg-canvas">
@@ -136,6 +164,9 @@ function AppShellChrome() {
           adminLinks={adminLinks}
           userLabel={userLabel}
           onBrandPress={handleBrandPress}
+          topInset={insets.top}
+          bottomInset={insets.bottom}
+          leftInset={insets.left}
         />
       ) : null}
       <View className="min-h-0 min-w-0 flex-1">
@@ -144,6 +175,7 @@ function AppShellChrome() {
           <Stack
             screenOptions={{
               headerShown: false,
+              headerBackVisible: false,
               contentStyle: { backgroundColor: colors.canvas },
               statusBarStyle: 'auto',
             }}
@@ -178,17 +210,24 @@ function AppShellChrome() {
         </View>
         {!desktop && !immersive ? (
           <>
-            <MobileTabBar
-              links={consumerLinks.filter((link) => link.href !== '/account')}
-              isActive={(href) => isActive(navigationPath, href)}
-              bottomInset={insets.bottom}
-              sheetOpen={sheetOpen}
-              moreSelected={
-                navigationPath.startsWith('/account') ||
-                adminLinks.some((link) => isActive(navigationPath, link.href))
-              }
-              onOpenSheet={openSheet}
-            />
+            {useDuoNavDock ? (
+              <DuoVerticalDock
+                duo={duo}
+                actions={duoNavActions}
+                accessibilityLabel="App navigation"
+              />
+            ) : (
+              <MobileTabBar
+                links={consumerLinks.filter((link) => link.href !== '/account')}
+                isActive={(href) => isActive(navigationPath, href)}
+                bottomInset={insets.bottom}
+                leftInset={insets.left}
+                rightInset={insets.right}
+                sheetOpen={sheetOpen}
+                moreSelected={moreSelected}
+                onOpenSheet={openSheet}
+              />
+            )}
             <MoreSheet
               visible={sheetOpen}
               onClose={closeSheet}
@@ -212,15 +251,29 @@ function DesktopNav({
   adminLinks,
   userLabel,
   onBrandPress,
+  topInset,
+  bottomInset,
+  leftInset,
 }: {
   path: string;
   consumerLinks: NavItem[];
   adminLinks: NavItem[];
   userLabel: string;
   onBrandPress: () => void;
+  topInset: number;
+  bottomInset: number;
+  leftInset: number;
 }) {
   return (
-    <View role="navigation" className="w-56 bg-rail px-[18px] py-[22px]">
+    <View
+      role="navigation"
+      className="w-56 bg-rail pr-[18px]"
+      style={{
+        paddingTop: Math.max(22, topInset + 12),
+        paddingBottom: Math.max(22, bottomInset + 12),
+        paddingLeft: Math.max(18, leftInset + 12),
+      }}
+    >
       <Pressable
         accessibilityRole="link"
         onPress={onBrandPress}

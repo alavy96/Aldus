@@ -210,11 +210,6 @@ export const EPUBReader = forwardRef<
               : duo.isFoldableIPhone
                 ? ('1' as const)
                 : ('auto' as const),
-            spread: duo.isTwoPageSpread
-              ? ('always' as const)
-              : duo.isFoldableIPhone
-                ? ('never' as const)
-                : ('auto' as const),
           }
         : {}),
       fontSize: preferences.zoom,
@@ -228,7 +223,7 @@ export const EPUBReader = forwardRef<
               : 'serif',
       lineHeight: preferences.lineHeight,
       pageMargins: duo.isTwoPageSpread
-        ? Math.max(preferences.margin, duo.creaseGutterWidth >= 32 ? 2.5 : 2.25)
+        ? Math.min(Math.max(preferences.margin, 1.25), 1.5)
         : preferences.margin,
       theme:
         preferences.theme === 'night'
@@ -746,15 +741,20 @@ export const EPUBReader = forwardRef<
       </View>
     );
 
+  const tabletopHeaderOffset = insets.top + (compactChrome ? 44 : 70);
   const tabletopReaderHeight = duo.isTabletop
-    ? Math.max(180, duo.tabletopTopHeight - insets.top - 52)
+    ? Math.max(180, duo.tabletopTopHeight - tabletopHeaderOffset)
     : undefined;
 
   return (
     <View className="min-h-0 flex-1 bg-paper">
       <View
         className={duo.isTabletop ? 'w-full shrink-0' : 'min-h-0 flex-1'}
-        style={tabletopReaderHeight != null ? { height: tabletopReaderHeight } : undefined}
+        style={{
+          ...(tabletopReaderHeight != null ? { height: tabletopReaderHeight } : undefined),
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        }}
         onLayout={(event) => {
           const { width, height } = event.nativeEvent.layout;
           if (readerSize.current.width === width && readerSize.current.height === height) return;
@@ -785,8 +785,12 @@ export const EPUBReader = forwardRef<
       </View>
       {duo.isTabletop ? (
         <View
-          className="min-h-0 flex-1 items-center justify-center gap-6 border-t border-line bg-panel px-6"
-          style={{ paddingBottom: insets.bottom + 12 }}
+          className="min-h-0 flex-1 items-center justify-center gap-6 border-t border-line bg-panel"
+          style={{
+            paddingBottom: insets.bottom + 12,
+            paddingLeft: Math.max(24, insets.left + 16),
+            paddingRight: Math.max(24, insets.right + 16),
+          }}
         >
           <View className="min-h-10 items-center justify-center">
             {saveFeedback || resumeDecorations.length ? (
@@ -845,8 +849,12 @@ export const EPUBReader = forwardRef<
         </View>
       ) : compactChrome || preferences?.layout !== 'scrolled' ? (
         <View
-          className="min-h-12 shrink-0 flex-row items-center justify-between border-t border-line bg-paper px-2"
-          style={compactChrome ? { paddingBottom: insets.bottom } : undefined}
+          className="min-h-12 shrink-0 flex-row items-center justify-between border-t border-line bg-paper"
+          style={{
+            paddingBottom: insets.bottom,
+            paddingLeft: Math.max(8, insets.left + 8),
+            paddingRight: Math.max(8, insets.right + 8),
+          }}
         >
           {preferences?.layout !== 'scrolled' ? (
             <IconButton

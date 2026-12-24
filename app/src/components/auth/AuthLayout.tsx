@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from 'react';
-import { KeyboardAvoidingView, Platform, SafeAreaView, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Platform, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScrollView, Text, View } from '@/components/ui/tw';
 import { IconButton } from '@/components/ui';
 import { useThemeColors } from '@/components/ui/theme';

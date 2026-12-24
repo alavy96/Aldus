@@ -20,6 +20,7 @@ import { Link, Pressable, ScrollView, Text, View } from '@/components/ui/tw';
 import { IconButton, resolvePressStateClass } from '@/components/ui/Button';
 import { AppIcon } from '@/components/ui/icons';
 import { useThemeColors } from '@/components/ui/theme';
+import { useDuoHinge } from '@/hooks/useDuoHinge';
 
 /**
  * A page title that's also a control — used only where the title itself
@@ -210,8 +211,18 @@ export function Page({
   breadcrumbs?: Breadcrumb[];
 }>) {
   const width = useWindowDimensions().width;
+  const duo = useDuoHinge();
   const compact = width < 600;
   const mobile = width < 820;
+  const hasBottomTabBar = mobile && !duo.hasVerticalBar;
+  const safeEdges: ('top' | 'bottom' | 'left' | 'right')[] =
+    Platform.OS !== 'web'
+      ? hasBottomTabBar
+        ? ['top', 'left', 'right']
+        : ['top', 'bottom', 'left', 'right']
+      : mobile
+        ? ['top', 'left', 'right']
+        : ['left', 'right'];
   const path = usePathname();
   const fallback = pageBackFallback(path);
   const mobileBack =
@@ -222,7 +233,7 @@ export function Page({
   const contentPaddingClass = compact ? 'gap-6 px-4 pb-8 pt-5' : 'gap-8 px-8 py-8';
 
   return (
-    <SafeAreaView edges={mobile ? ['top', 'left', 'right'] : ['left', 'right']} style={{ flex: 1 }}>
+    <SafeAreaView edges={safeEdges} style={{ flex: 1 }}>
       {Platform.OS === 'web' ? (
         <Head>
           <title>{`${title} · Aldus`}</title>

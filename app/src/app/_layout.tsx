@@ -25,6 +25,7 @@ function ServerSession() {
       <Stack
         screenOptions={{
           headerShown: false,
+          headerBackVisible: false,
           contentStyle: { backgroundColor: colors.canvas },
           statusBarStyle: 'auto',
         }}
