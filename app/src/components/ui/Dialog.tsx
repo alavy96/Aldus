@@ -16,6 +16,7 @@ import { useThemeColors } from './theme';
 import { Pressable, ScrollView, Text, View } from './tw';
 import { Button, IconButton } from './Button';
 import { Row } from './layout';
+import { useDuoHinge } from '@/hooks/useDuoHinge';
 
 /**
  * Shared modal primitive. Replaces one-off `Modal` wrappers throughout the
@@ -56,6 +57,11 @@ export function Dialog({
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const bottomSheet = sheet && windowWidth < 600;
   const insets = useSafeAreaInsets();
+  const duo = useDuoHinge();
+  const leadingBarInset =
+    fullScreen && duo.hasVerticalBar && duo.verticalBarEdge === 'leading' ? insets.left : 0;
+  const trailingBarInset =
+    fullScreen && duo.hasVerticalBar && duo.verticalBarEdge === 'trailing' ? insets.right : 0;
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -115,10 +121,12 @@ export function Dialog({
       <View
         className="flex-row items-center justify-between gap-4 border-b border-line py-3"
         style={{
-          paddingTop: fullScreen ? insets.top + 8 : undefined,
+          marginLeft: leadingBarInset,
+          marginRight: trailingBarInset,
+          paddingTop: fullScreen ? Math.max(12, insets.top + 8) : undefined,
           paddingBottom: fullScreen ? 8 : undefined,
-          paddingLeft: fullScreen ? Math.max(24, insets.left + 16) : 24,
-          paddingRight: fullScreen ? Math.max(24, insets.right + 16) : 24,
+          paddingLeft: leadingBarInset ? 20 : fullScreen ? Math.max(24, insets.left + 16) : 24,
+          paddingRight: trailingBarInset ? 16 : fullScreen ? Math.max(24, insets.right + 16) : 24,
         }}
       >
         <Text
@@ -171,8 +179,12 @@ export function Dialog({
       {fullScreen && showScrollHint ? (
         <View
           pointerEvents="none"
-          className="absolute inset-x-0 bottom-0 flex-row items-center justify-center gap-1 border-t border-line bg-raised px-4 pt-2"
-          style={{ paddingBottom: Math.max(insets.bottom, 8) }}
+          className="absolute bottom-0 flex-row items-center justify-center gap-1 border-t border-line bg-raised px-4 pt-2"
+          style={{
+            left: leadingBarInset,
+            right: trailingBarInset,
+            paddingBottom: Math.max(insets.bottom, 8),
+          }}
         >
           <Text className="text-xs font-sans-semibold text-muted">{scrollHint}</Text>
           <AppIcon name="moveDown" size={16} color={colors.muted} />
@@ -186,7 +198,14 @@ export function Dialog({
       transparent={!fullScreen}
       visible={visible}
       animationType={fullScreen ? 'slide' : 'fade'}
-      presentationStyle={fullScreen ? 'fullScreen' : undefined}
+      presentationStyle={fullScreen ? 'fullScreen' : 'overFullScreen'}
+      supportedOrientations={[
+        'portrait',
+        'portrait-upside-down',
+        'landscape',
+        'landscape-left',
+        'landscape-right',
+      ]}
       onRequestClose={dismissible ? onClose : undefined}
     >
       {/*

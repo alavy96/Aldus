@@ -1,6 +1,6 @@
 import { router, type Href } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Modal, PanResponder, useWindowDimensions } from 'react-native';
+import { PanResponder, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   useAnimatedStyle,
@@ -86,29 +86,36 @@ export function MoreSheet({
     router.navigate(href as Href);
   }
 
+  const topClearance = Math.max(insets.top + 24, duo.hasVerticalBar ? 172 : 88);
+
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
-      <View className="flex-1 justify-end bg-ink/40">
-        <Pressable
-          accessibilityLabel="Dismiss menu"
-          accessibilityRole="button"
-          onPress={onClose}
-          className="absolute inset-0"
-        />
-        <Animated.View entering={sheetEnter} exiting={sheetExit}>
-          <Animated.View style={dragStyle}>
-            <View
-              accessibilityViewIsModal
-              role="dialog"
-              accessibilityLabel="More"
-              className="rounded-t-[28px] bg-canvas px-4 pt-2.5"
-              style={{
-                paddingBottom: bottomInset + 16,
-                marginLeft: insets.left,
-                marginRight: insets.right,
-                maxHeight: height - Math.max(insets.top + 16, duo.hasVerticalBar ? 172 : 16),
-              }}
-            >
+    <View
+      style={[
+        StyleSheet.absoluteFill,
+        { zIndex: 50, elevation: 50, justifyContent: 'flex-end' },
+      ]}
+      className="bg-ink/40"
+    >
+      <Pressable
+        accessibilityLabel="Dismiss menu"
+        accessibilityRole="button"
+        onPress={onClose}
+        className="absolute inset-0"
+      />
+      <Animated.View entering={sheetEnter} exiting={sheetExit} style={{ width: '100%' }}>
+        <Animated.View style={dragStyle}>
+          <View
+            accessibilityViewIsModal
+            role="dialog"
+            accessibilityLabel="More"
+            className="rounded-t-[28px] bg-canvas px-4 pt-2.5"
+            style={{
+              paddingBottom: bottomInset + 16,
+              marginLeft: insets.left,
+              marginRight: insets.right,
+              maxHeight: Math.max(280, height - topClearance),
+            }}
+          >
               <View {...dragResponder.panHandlers}>
                 <View
                   pointerEvents="none"
@@ -164,11 +171,10 @@ export function MoreSheet({
                   </Pressable>
                 </Group>
               </ScrollView>
-            </View>
-          </Animated.View>
+          </View>
         </Animated.View>
-      </View>
-    </Modal>
+      </Animated.View>
+    </View>
   );
 }
 

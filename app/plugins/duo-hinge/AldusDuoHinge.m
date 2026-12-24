@@ -183,6 +183,21 @@ RCT_EXPORT_METHOD(getState:(RCTPromiseResolveBlock)resolve
   });
 }
 
+RCT_EXPORT_METHOD(triggerHaptic:(NSString *)style) {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    UIImpactFeedbackStyle impactStyle = UIImpactFeedbackStyleLight;
+    if ([style isEqualToString:@"medium"]) {
+      impactStyle = UIImpactFeedbackStyleMedium;
+    } else if ([style isEqualToString:@"heavy"]) {
+      impactStyle = UIImpactFeedbackStyleHeavy;
+    }
+    UIImpactFeedbackGenerator *generator =
+        [[UIImpactFeedbackGenerator alloc] initWithStyle:impactStyle];
+    [generator prepare];
+    [generator impactOccurred];
+  });
+}
+
 - (void)handleWindowOrSceneChange:(NSNotification *)notification {
   [self attachToActiveWindows];
 }
@@ -441,6 +456,7 @@ RCT_EXPORT_METHOD(getState:(RCTPromiseResolveBlock)resolve
     _effectView.frame = self.bounds;
     _effectView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     _effectView.userInteractionEnabled = NO;
+    _effectView.layer.zPosition = -1;
     [self insertSubview:_effectView atIndex:0];
   }
   return self;
@@ -473,7 +489,6 @@ RCT_EXPORT_METHOD(getState:(RCTPromiseResolveBlock)resolve
 - (void)layoutSubviews {
   [super layoutSubviews];
   _effectView.frame = self.bounds;
-  [self sendSubviewToBack:_effectView];
 }
 
 @end

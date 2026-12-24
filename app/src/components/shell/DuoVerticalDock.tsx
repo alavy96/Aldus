@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Platform,
   requireNativeComponent,
@@ -7,16 +7,19 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon, type AppIconName } from '@/components/ui/icons';
 import { resolvePressStateClass } from '@/components/ui';
+import { SPRING_INDICATOR, SPRING_TACTILE } from '@/components/ui/motion';
 import { useIsDarkTheme, useThemeColors } from '@/components/ui/theme';
 import { Pressable, ScrollView, Text, View } from '@/components/ui/tw';
-import type { DuoLayoutState } from '@/hooks/useDuoHinge';
+import { triggerDuoHaptic, type DuoLayoutState } from '@/hooks/useDuoHinge';
 
 type NativeGlassProps = {
   cornerRadius?: number;
   glassTintColor?: string;
+  pointerEvents?: 'none' | 'auto' | 'box-none' | 'box-only';
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
 };
@@ -25,6 +28,20 @@ const NativeLiquidGlassView =
   Platform.OS === 'ios' && UIManager.getViewManagerConfig?.('AldusLiquidGlassView') != null
     ? requireNativeComponent<NativeGlassProps>('AldusLiquidGlassView')
     : null;
+
+/** Leaf `pointerEvents="none"` native iOS 26/27 Liquid Glass backdrop for floating pills. */
+export function LiquidGlassBackdrop({ cornerRadius }: { cornerRadius: number }) {
+  if (!NativeLiquidGlassView) return null;
+  return (
+    <NativeLiquidGlassView
+      pointerEvents="none"
+      cornerRadius={cornerRadius}
+      style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+    />
+  );
+}
+
+export const hasNativeLiquidGlass = Boolean(NativeLiquidGlassView);
 
 export type DuoDockAction = {
   id: string;
@@ -59,8 +76,6 @@ export function DuoVerticalDock({
   const insets = useSafeAreaInsets();
   const dark = useIsDarkTheme();
 
-  if (Platform.OS !== 'ios' || !duo.hasVerticalBar) return null;
-
   const isLeading = duo.verticalBarEdge === 'leading';
   const dockWidth = Math.max(68, Math.round(isLeading ? insets.left : insets.right));
   const isShortLandscape = windowHeight < 540;
@@ -79,11 +94,7 @@ export function DuoVerticalDock({
       : region.x + region.width >= windowWidth - dockWidth - 24;
     if (!onThisEdge) continue;
     const regionCenterX = region.x + region.width / 2;
-    if (alignedCenterX === null) {
-      alignedCenterX = regionCenterX;
-    } else {
-      alignedCenterX = (alignedCenterX + regionCenterX) / 2;
-    }
+    alignedCenterX = alignedCenterX === null ? regionCenterX : (alignedCenterX + regionCenterX) / 2;
     const regionCenterY = region.y + region.height / 2;
     if (regionCenterY < windowHeight * 0.5) {
       topOffset = Math.max(topOffset, Math.ceil(region.y + region.height + 10));
@@ -95,11 +106,43 @@ export function DuoVerticalDock({
   const primaryActions = actions?.filter((a) => a.tone === 'accent') ?? [];
   const capsuleActions = actions?.filter((a) => a.tone !== 'accent') ?? [];
   const compactItems = capsuleActions.length >= 6 || isShortLandscape;
+  const itemSize = compactItems ? 40 : 48;
+  const itemGap = compactItems ? 4 : 6;
+  const padY = compactItems ? 6 : 8;
   const capsuleWidth = Math.min(dockWidth - 14, compactItems ? 56 : 60);
   const capsuleRadius = Math.round(capsuleWidth / 2);
   const rimBorderColor = dark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.08)';
+  const activeIndicatorBg = dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.09)';
 
-  // Align horizontal container center to the status/cellular pill center X when reported.
+  const selectedIndex = capsuleActions.findIndex((a) => a.selected);
+  const selectedId = selectedIndex >= 0 ? capsuleActions[selectedIndex].id : null;
+  const [itemLayouts, setItemLayouts] = useState<Record<string, { y: number; height: number }>>({});
+  const selectedLayout = selectedId ? itemLayouts[selectedId] : undefined;
+  const indicatorY = useSharedValue(
+    selectedLayout ? selectedLayout.y : selectedIndex >= 0 ? padY + selectedIndex * (itemSize + itemGap) : 0,
+  );
+  const indicatorOpacity = useSharedValue(selectedLayout ? 1 : 0);
+
+  useEffect(() => {
+    if (selectedLayout) {
+      indicatorY.set(withSpring(selectedLayout.y, SPRING_INDICATOR));
+      indicatorOpacity.set(withSpring(1, SPRING_INDICATOR));
+    } else if (selectedIndex >= 0) {
+      const fallbackY = padY + selectedIndex * (itemSize + itemGap);
+      indicatorY.set(withSpring(fallbackY, SPRING_INDICATOR));
+      indicatorOpacity.set(withSpring(1, SPRING_INDICATOR));
+    } else {
+      indicatorOpacity.set(withSpring(0, SPRING_INDICATOR));
+    }
+  }, [selectedLayout, selectedIndex, padY, itemSize, itemGap, indicatorY, indicatorOpacity]);
+
+  const indicatorStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: indicatorY.get() }],
+    opacity: indicatorOpacity.get(),
+  }));
+
+  if (Platform.OS !== 'ios' || !duo.hasVerticalBar) return null;
+
   const defaultCenterX = isLeading ? dockWidth / 2 : windowWidth - dockWidth / 2;
   const targetCenterX = alignedCenterX ?? defaultCenterX;
   const containerLeft = Math.max(
@@ -108,9 +151,40 @@ export function DuoVerticalDock({
   );
 
   const capsuleContent = (
-    <View className={`items-center px-1.5 ${compactItems ? 'gap-1 py-1.5' : 'gap-1.5 py-2'}`}>
+    <View
+      className="items-center"
+      style={{ paddingHorizontal: 6, paddingVertical: padY, gap: itemGap }}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          {
+            position: 'absolute',
+            top: 0,
+            width: itemSize,
+            height: itemSize,
+            borderRadius: itemSize / 2,
+            backgroundColor: activeIndicatorBg,
+          },
+          indicatorStyle,
+        ]}
+      />
       {capsuleActions.map((action) => (
-        <DuoDockButton key={action.id} action={action} compact={compactItems} />
+        <View
+          key={action.id}
+          onLayout={(event) => {
+            const { y, height } = event.nativeEvent.layout;
+            setItemLayouts((prev) => {
+              const cur = prev[action.id];
+              if (cur && Math.abs(cur.y - y) < 0.5 && Math.abs(cur.height - height) < 0.5) {
+                return prev;
+              }
+              return { ...prev, [action.id]: { y, height } };
+            });
+          }}
+        >
+          <DuoDockButton action={action} compact={compactItems} size={itemSize} />
+        </View>
       ))}
       {children}
     </View>
@@ -146,32 +220,19 @@ export function DuoVerticalDock({
           <DuoDockButton key={action.id} action={action} floating />
         ))}
         {capsuleActions.length > 0 || children ? (
-          NativeLiquidGlassView ? (
-            <NativeLiquidGlassView
-              cornerRadius={capsuleRadius}
-              style={{
-                width: capsuleWidth,
-                borderRadius: capsuleRadius,
-                borderWidth: 1,
-                borderColor: rimBorderColor,
-                overflow: 'hidden',
-              }}
-            >
-              {capsuleContent}
-            </NativeLiquidGlassView>
-          ) : (
-            <View
-              style={{
-                width: capsuleWidth,
-                borderRadius: capsuleRadius,
-                borderWidth: 1,
-                borderColor: rimBorderColor,
-              }}
-              className="bg-paper/90"
-            >
-              {capsuleContent}
-            </View>
-          )
+          <View
+            style={{
+              width: capsuleWidth,
+              borderRadius: capsuleRadius,
+              borderWidth: 1,
+              borderColor: rimBorderColor,
+              overflow: 'hidden',
+            }}
+            className={NativeLiquidGlassView ? undefined : 'bg-paper/90'}
+          >
+            <LiquidGlassBackdrop cornerRadius={capsuleRadius} />
+            {capsuleContent}
+          </View>
         ) : null}
       </ScrollView>
     </View>
@@ -182,65 +243,75 @@ function DuoDockButton({
   action,
   floating = false,
   compact = false,
+  size,
 }: {
   action: DuoDockAction;
   floating?: boolean;
   compact?: boolean;
+  size?: number;
 }) {
   const colors = useThemeColors();
-  const dark = useIsDarkTheme();
   const [focused, setFocused] = useState(false);
   const [pressed, setPressed] = useState(false);
+  const scale = useSharedValue(1);
   const stateClass = resolvePressStateClass({ focused, pressed });
   const isAccent = action.tone === 'accent';
   const iconColor = isAccent ? colors.onAccent : action.selected ? colors.accent : colors.ink;
-  const activeBg = isAccent
-    ? undefined
-    : action.selected
-      ? dark
-        ? 'rgba(255,255,255,0.16)'
-        : 'rgba(0,0,0,0.09)'
-      : 'transparent';
-  const sizeClass = floating ? 'h-12 w-12' : compact ? 'h-10 w-10' : 'h-12 w-12';
+  const pxSize = size ?? (floating ? 48 : compact ? 40 : 48);
   const iconSize = floating ? 24 : compact ? 21 : 24;
 
+  const pressStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.get() }],
+  }));
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={
-        action.badge ? `${action.label}, ${action.badge} unread updates` : action.label
-      }
-      accessibilityState={{ selected: action.selected, disabled: action.disabled }}
-      disabled={action.disabled}
-      onBlur={() => setFocused(false)}
-      onFocus={() => setFocused(true)}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
-      onPress={action.onPress}
-      style={activeBg ? { backgroundColor: activeBg } : undefined}
-      className={`${sizeClass} items-center justify-center rounded-full ${
-        isAccent ? 'bg-accent' : ''
-      } ${floating ? 'shadow-sm' : ''} ${action.disabled ? 'opacity-40' : ''} ${stateClass}`}
-    >
-      {action.textLabel ? (
-        <Text
-          numberOfLines={1}
-          className={`text-xs font-sans-bold ${
-            isAccent ? 'text-on-accent' : action.selected ? 'text-accent' : 'text-ink'
-          }`}
-        >
-          {action.textLabel}
-        </Text>
-      ) : action.icon ? (
-        <AppIcon name={action.icon} size={iconSize} color={iconColor} filled={action.selected} />
-      ) : null}
-      {action.badge ? (
-        <View className="absolute right-0.5 top-0.5 h-[18px] min-w-[18px] items-center justify-center rounded-pill border-2 border-canvas bg-accent px-1">
-          <Text className="text-[11px] font-sans-bold leading-[12px] text-on-accent">
-            {action.badge > 9 ? '9+' : action.badge}
+    <Animated.View style={pressStyle}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          action.badge ? `${action.label}, ${action.badge} unread updates` : action.label
+        }
+        accessibilityState={{ selected: action.selected, disabled: action.disabled }}
+        disabled={action.disabled}
+        onBlur={() => setFocused(false)}
+        onFocus={() => setFocused(true)}
+        onPressIn={() => {
+          setPressed(true);
+          scale.set(withSpring(0.93, SPRING_TACTILE));
+        }}
+        onPressOut={() => {
+          setPressed(false);
+          scale.set(withSpring(1, SPRING_TACTILE));
+        }}
+        onPress={() => {
+          triggerDuoHaptic(floating ? 'medium' : 'light');
+          action.onPress();
+        }}
+        style={{ width: pxSize, height: pxSize, borderRadius: pxSize / 2 }}
+        className={`items-center justify-center rounded-full ${
+          isAccent ? 'bg-accent' : ''
+        } ${floating ? 'shadow-sm' : ''} ${action.disabled ? 'opacity-40' : ''} ${stateClass}`}
+      >
+        {action.textLabel ? (
+          <Text
+            numberOfLines={1}
+            className={`text-xs font-sans-bold ${
+              isAccent ? 'text-on-accent' : action.selected ? 'text-accent' : 'text-ink'
+            }`}
+          >
+            {action.textLabel}
           </Text>
-        </View>
-      ) : null}
-    </Pressable>
+        ) : action.icon ? (
+          <AppIcon name={action.icon} size={iconSize} color={iconColor} filled={action.selected} />
+        ) : null}
+        {action.badge ? (
+          <View className="absolute right-0.5 top-0.5 h-[18px] min-w-[18px] items-center justify-center rounded-pill border-2 border-canvas bg-accent px-1">
+            <Text className="text-[11px] font-sans-bold leading-[12px] text-on-accent">
+              {action.badge > 9 ? '9+' : action.badge}
+            </Text>
+          </View>
+        ) : null}
+      </Pressable>
+    </Animated.View>
   );
 }

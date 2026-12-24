@@ -318,7 +318,7 @@ export function PlayerView({
               />
             </View>
             {chapter ? (
-              <View className="mt-4 w-full flex-row items-center gap-2 border-y border-line-subtle py-2">
+              <View className="mt-3 w-full flex-row items-center gap-2 rounded-control bg-panel/60 px-1 py-1.5">
                 <IconButton
                   icon="previousPage"
                   label="Previous chapter"

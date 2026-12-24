@@ -20,9 +20,25 @@ import {
 } from 'react-native-reanimated';
 
 /** Quick UI feedback: sheet dismissal, small state changes. */
-export const DURATION_QUICK = 150;
+export const DURATION_QUICK = 140;
 /** Standard content transitions: fades, passage changes, list entrances. */
 export const DURATION_STANDARD = 180;
+
+/** Crisp tactile press-in spring (dock buttons, cards, controls). */
+export const SPRING_TACTILE = {
+  damping: 20,
+  stiffness: 420,
+  mass: 0.7,
+  reduceMotion: ReduceMotion.System,
+} as const;
+
+/** Smooth interruptible spring for sliding active indicators / pills. */
+export const SPRING_INDICATOR = {
+  damping: 24,
+  stiffness: 360,
+  mass: 0.8,
+  reduceMotion: ReduceMotion.System,
+} as const;
 
 /** The one "settling into place" ease-out curve used app-wide. */
 export const EASE_STANDARD = Easing.bezier(0.22, 1, 0.36, 1);
@@ -32,38 +48,44 @@ export const fadeIn = FadeIn.duration(DURATION_STANDARD)
   .easing(EASE_STANDARD)
   .reduceMotion(ReduceMotion.System);
 
-/** Bottom sheets and slide-up panels entering/exiting. */
-export const sheetEnter = SlideInDown.duration(340)
-  .easing(EASE_STANDARD)
+/** Bottom sheets and slide-up panels entering/exiting with interruptible spring physics. */
+export const sheetEnter = SlideInDown.springify()
+  .damping(26)
+  .stiffness(320)
+  .mass(0.8)
   .reduceMotion(ReduceMotion.System);
-export const sheetExit = SlideOutDown.duration(220)
+export const sheetExit = SlideOutDown.duration(170)
   .easing(EASE_STANDARD)
   .reduceMotion(ReduceMotion.System);
 
 /**
- * Staggered fade-in for list/grid items. Delay is capped so long lists don't
- * feel slow to settle.
+ * Staggered spring entrance for list/grid items. Kept snappy (<=200ms feel)
+ * with tight stagger so long lists settle immediately.
  */
 export function listItemEnter(index: number) {
-  return FadeInDown.duration(320)
-    .delay(Math.min(index, 10) * 55)
-    .easing(EASE_STANDARD)
+  return FadeInDown.springify()
+    .damping(24)
+    .stiffness(320)
+    .mass(0.75)
+    .delay(Math.min(index, 6) * 28)
     .reduceMotion(ReduceMotion.System);
 }
 
-/** Page sections that follow a hero: a still fade with a light stagger, so text never travels while it is being read. */
+/** Page sections that follow a hero: a crisp fade with light stagger. */
 export function sectionFade(index: number) {
-  return FadeIn.duration(360)
-    .delay(80 + index * 70)
+  return FadeIn.duration(190)
+    .delay(Math.min(index, 4) * 35)
     .easing(EASE_STANDARD)
     .reduceMotion(ReduceMotion.System);
 }
 
-/** A whole section of a page arriving (Home's shelves, spotlight, greeting), one after another. */
+/** A whole section of a page arriving (Home's shelves, spotlight, greeting), snappily. */
 export function sectionEnter(index: number) {
-  return FadeInDown.duration(420)
-    .delay(index * 100)
-    .easing(EASE_STANDARD)
+  return FadeInDown.springify()
+    .damping(25)
+    .stiffness(300)
+    .mass(0.8)
+    .delay(Math.min(index, 4) * 45)
     .reduceMotion(ReduceMotion.System);
 }
 

@@ -50,6 +50,15 @@ const DEFAULT_STATE: DuoHingeState = {
 // EPUBReader initialize with the real posture synchronously on first render.
 let cachedHingeState: DuoHingeState = DEFAULT_STATE;
 
+/** Lightweight native UIImpactFeedbackGenerator haptic without extra pods. */
+export function triggerDuoHaptic(style: 'light' | 'medium' | 'heavy' = 'light') {
+  if (Platform.OS !== 'ios') return;
+  const nativeModule = NativeModules.AldusDuoHinge as
+    | { triggerHaptic?: (s: string) => void }
+    | undefined;
+  nativeModule?.triggerHaptic?.(style);
+}
+
 function parseRect(raw: unknown): DuoRect | null {
   if (!raw || typeof raw !== 'object') return null;
   const c = raw as Record<string, unknown>;
@@ -146,6 +155,7 @@ export function useDuoHinge(): DuoLayoutState {
     isDuoDevice &&
     hinge.hingeStatus !== 'closed' &&
     !isTabletop &&
+    width >= height &&
     (hinge.hingeStatus === 'fullyOpen' || isBookPosture || width >= 700) &&
     width >= 540;
 
