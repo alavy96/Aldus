@@ -9,7 +9,7 @@
     "icon": "./assets/branding/icon.png",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.mahcks.aldus",
+      "bundleIdentifier": "com.alavy96.aldus",
       "icon": "./assets/branding/icon.png",
       "config": {
         "usesNonExemptEncryption": false
