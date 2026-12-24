@@ -152,7 +152,7 @@ RCT_EXPORT_METHOD(getState:(RCTPromiseResolveBlock)resolve
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
       if (![scene isKindOfClass:[UIWindowScene class]]) continue;
       UIWindowScene *windowScene = (UIWindowScene *)scene;
-      if (windowScene.session.role != UIWindowSceneSessionRoleApplication) continue;
+      if (![windowScene.session.role isEqualToString:UIWindowSceneSessionRoleApplication]) continue;
       for (UIWindow *window in windowScene.windows) {
         [self installIfNeededInWindow:window];
         if (!window.isHidden) {
