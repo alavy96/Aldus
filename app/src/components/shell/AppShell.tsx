@@ -176,6 +176,7 @@ function AppShellChrome() {
             screenOptions={{
               headerShown: false,
               headerBackVisible: false,
+              title: '',
               contentStyle: { backgroundColor: colors.canvas },
               statusBarStyle: 'auto',
             }}
@@ -205,7 +206,10 @@ function AppShellChrome() {
              * The reader's own back button (`goBackOr`) is the deliberate
              * way out.
              */}
-            <Stack.Screen name="consume/[id]" options={{ gestureEnabled: false }} />
+            <Stack.Screen
+              name="consume/[id]"
+              options={{ headerShown: false, headerBackVisible: false, title: '', gestureEnabled: false }}
+            />
           </Stack>
         </View>
         {!desktop && !immersive ? (
@@ -290,7 +294,7 @@ function DesktopNav({
       </View>
       {adminLinks.length > 0 ? (
         <View className="mt-7 gap-1 border-t border-on-rail/15 pt-5">
-          <Text className="px-[11px] text-[11px] font-sans-bold text-rail-muted">
+          <Text className="px-[11px] text-xs font-sans-bold text-rail-muted">
             Administration
           </Text>
           {adminLinks.map((link) => (
@@ -349,17 +353,17 @@ function NavLink({
         className={`min-h-11 flex-row items-center gap-2.5 rounded-control px-[11px] ${backgroundClass} ${stateClass}`}
       >
         <View>
-          <AppIcon name={icon} size={20} color={iconColor} />
+          <AppIcon name={icon} size={22} color={iconColor} />
           {badge ? (
             <View className="absolute -right-2 -top-2 min-w-4 items-center rounded-pill bg-accent px-1">
-              <Text className="text-[10px] font-sans-bold text-on-accent">
+              <Text className="text-[11px] font-sans-bold text-on-accent">
                 {Math.min(badge, 9)}
               </Text>
             </View>
           ) : null}
         </View>
         <Text
-          className={`text-sm font-sans-medium ${selected ? 'text-on-rail' : inactiveTextClass}`}
+          className={`text-base font-sans-medium ${selected ? 'text-on-rail' : inactiveTextClass}`}
         >
           {label}
         </Text>

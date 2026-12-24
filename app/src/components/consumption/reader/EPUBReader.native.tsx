@@ -852,8 +852,16 @@ export const EPUBReader = forwardRef<
           className="min-h-12 shrink-0 flex-row items-center justify-between border-t border-line bg-paper"
           style={{
             paddingBottom: insets.bottom,
-            paddingLeft: Math.max(8, insets.left + 8),
-            paddingRight: Math.max(8, insets.right + 8),
+            marginLeft: duo.hasVerticalBar && duo.verticalBarEdge === 'leading' ? insets.left : 0,
+            marginRight: duo.hasVerticalBar && duo.verticalBarEdge === 'trailing' ? insets.right : 0,
+            paddingLeft:
+              duo.hasVerticalBar && duo.verticalBarEdge === 'leading'
+                ? 8
+                : Math.max(8, insets.left + 8),
+            paddingRight:
+              duo.hasVerticalBar && duo.verticalBarEdge === 'trailing'
+                ? 8
+                : Math.max(8, insets.right + 8),
           }}
         >
           {preferences?.layout !== 'scrolled' ? (

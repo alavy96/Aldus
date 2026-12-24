@@ -183,6 +183,7 @@ export function PlayerView({
     else setReadAlongEnabled(!readAlongEnabled);
   }
 
+  const controlsInDuoSidebar = duo.hasVerticalBar && !duo.isTabletop && Platform.OS === 'ios';
   const tabletopHeaderOffset = insets.top + (windowWidth < 600 ? 44 : 70);
   const tabletopTopHeight = duo.isTabletop
     ? Math.max(180, duo.tabletopTopHeight - tabletopHeaderOffset)
@@ -198,7 +199,7 @@ export function PlayerView({
       onLayout={(event) => setListeningHeight(event.nativeEvent.layout.height)}
       contentContainerClassName={duo.isTabletop ? 'w-full flex-1' : 'w-full flex-grow pt-4'}
       contentContainerStyle={{
-        paddingBottom: duo.isTabletop ? insets.bottom + 12 : insets.bottom + 24,
+        paddingBottom: duo.isTabletop || controlsInDuoSidebar ? insets.bottom + 12 : insets.bottom + 24,
         paddingLeft: insets.left,
         paddingRight: insets.right,
       }}
@@ -347,73 +348,77 @@ export function PlayerView({
                 />
               </View>
             ) : null}
-            <View
-              className={`${compactPlayerHeight ? 'mt-3' : 'mt-5'} w-full flex-row items-center justify-center gap-10`}
-            >
-              <IconButton
-                icon="skipBack"
-                label="Rewind 15 seconds"
-                kind="quiet"
-                disabled={!status.isLoaded || controlsLocked}
-                onPress={handleSkipBack}
-              />
-              <IconButton
-                icon={status.playing ? 'pause' : 'play'}
-                label={status.playing ? 'Pause' : 'Play'}
-                kind="primary"
-                size="large"
-                disabled={!status.isLoaded || controlsLocked}
-                onPress={handlePlayPause}
-              />
-              <IconButton
-                icon="skipForward"
-                label="Skip forward 15 seconds"
-                kind="quiet"
-                disabled={!status.isLoaded || controlsLocked}
-                onPress={handleSkipForward}
-              />
-            </View>
-            <View className="mt-3 w-full flex-row items-center justify-around">
-              <Pressable
-                accessibilityRole="adjustable"
-                accessibilityLabel="Playback speed"
-                accessibilityHint="Cycles through playback speeds"
-                accessibilityValue={{ text: `${currentPlaybackRate} times` }}
-                accessibilityActions={[
-                  { name: 'increment', label: 'Increase playback speed' },
-                  { name: 'decrement', label: 'Decrease playback speed' },
-                ]}
-                accessibilityState={{ disabled: !canAdjustPlaybackRate || controlsLocked }}
-                disabled={!canAdjustPlaybackRate || controlsLocked}
-                onAccessibilityAction={handlePlaybackRateAccessibilityAction}
-                onPress={cyclePlaybackRate}
-                className={`will-change-variable h-11 min-w-12 items-center justify-center rounded-pill bg-panel px-2 ${canAdjustPlaybackRate && !controlsLocked ? '' : 'opacity-50'}`}
-              >
-                <Text className="text-sm font-sans-bold text-ink">{currentPlaybackRate}×</Text>
-              </Pressable>
-              <VolumeControl disabled={!status.isLoaded || controlsLocked} />
-              <IconButton
-                icon="sleepTimer"
-                label={
-                  sleepTimerRemaining == null
-                    ? 'Set sleep timer'
-                    : `Sleep timer, ${formatAudioTime(sleepTimerRemaining)} remaining`
-                }
-                kind={sleepTimerRemaining == null ? 'quiet' : 'secondary'}
-                disabled={!status.isLoaded || controlsLocked}
-                onPress={() => setSleepTimerOpen(true)}
-              />
-              <View className={passage ? undefined : 'opacity-60'}>
-                <IconButton
-                  icon="readAlong"
-                  label="Read along"
-                  kind="quiet"
-                  selected={showReadAlong}
-                  pressed={showReadAlong}
-                  onPress={handleReadAlongPress}
-                />
-              </View>
-            </View>
+            {!controlsInDuoSidebar ? (
+              <>
+                <View
+                  className={`${compactPlayerHeight ? 'mt-3' : 'mt-5'} w-full flex-row items-center justify-center gap-10`}
+                >
+                  <IconButton
+                    icon="skipBack"
+                    label="Rewind 15 seconds"
+                    kind="quiet"
+                    disabled={!status.isLoaded || controlsLocked}
+                    onPress={handleSkipBack}
+                  />
+                  <IconButton
+                    icon={status.playing ? 'pause' : 'play'}
+                    label={status.playing ? 'Pause' : 'Play'}
+                    kind="primary"
+                    size="large"
+                    disabled={!status.isLoaded || controlsLocked}
+                    onPress={handlePlayPause}
+                  />
+                  <IconButton
+                    icon="skipForward"
+                    label="Skip forward 15 seconds"
+                    kind="quiet"
+                    disabled={!status.isLoaded || controlsLocked}
+                    onPress={handleSkipForward}
+                  />
+                </View>
+                <View className="mt-3 w-full flex-row items-center justify-around">
+                  <Pressable
+                    accessibilityRole="adjustable"
+                    accessibilityLabel="Playback speed"
+                    accessibilityHint="Cycles through playback speeds"
+                    accessibilityValue={{ text: `${currentPlaybackRate} times` }}
+                    accessibilityActions={[
+                      { name: 'increment', label: 'Increase playback speed' },
+                      { name: 'decrement', label: 'Decrease playback speed' },
+                    ]}
+                    accessibilityState={{ disabled: !canAdjustPlaybackRate || controlsLocked }}
+                    disabled={!canAdjustPlaybackRate || controlsLocked}
+                    onAccessibilityAction={handlePlaybackRateAccessibilityAction}
+                    onPress={cyclePlaybackRate}
+                    className={`will-change-variable h-11 min-w-12 items-center justify-center rounded-pill bg-panel px-2 ${canAdjustPlaybackRate && !controlsLocked ? '' : 'opacity-50'}`}
+                  >
+                    <Text className="text-sm font-sans-bold text-ink">{currentPlaybackRate}×</Text>
+                  </Pressable>
+                  <VolumeControl disabled={!status.isLoaded || controlsLocked} />
+                  <IconButton
+                    icon="sleepTimer"
+                    label={
+                      sleepTimerRemaining == null
+                        ? 'Set sleep timer'
+                        : `Sleep timer, ${formatAudioTime(sleepTimerRemaining)} remaining`
+                    }
+                    kind={sleepTimerRemaining == null ? 'quiet' : 'secondary'}
+                    disabled={!status.isLoaded || controlsLocked}
+                    onPress={() => setSleepTimerOpen(true)}
+                  />
+                  <View className={passage ? undefined : 'opacity-60'}>
+                    <IconButton
+                      icon="readAlong"
+                      label="Read along"
+                      kind="quiet"
+                      selected={showReadAlong}
+                      pressed={showReadAlong}
+                      onPress={handleReadAlongPress}
+                    />
+                  </View>
+                </View>
+              </>
+            ) : null}
           </>
         ) : null}
         {pausedReason ? (

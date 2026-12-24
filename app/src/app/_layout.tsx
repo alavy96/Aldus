@@ -26,6 +26,7 @@ function ServerSession() {
         screenOptions={{
           headerShown: false,
           headerBackVisible: false,
+          title: '',
           contentStyle: { backgroundColor: colors.canvas },
           statusBarStyle: 'auto',
         }}

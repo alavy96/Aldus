@@ -124,7 +124,7 @@ export function MoreSheet({
                     onPress={onClose}
                     className="min-h-11 min-w-11 items-end justify-center"
                   >
-                    <Text className="text-base font-sans-bold text-accent">Done</Text>
+                    <Text className="text-[17px] font-sans-bold text-accent">Done</Text>
                   </Pressable>
                 </View>
               </View>
@@ -160,7 +160,7 @@ export function MoreSheet({
                     onPress={onSignOut}
                     className="min-h-12 items-center justify-center px-4"
                   >
-                    <Text className="text-base font-sans-medium text-accent">Sign out</Text>
+                    <Text className="text-[17px] font-sans-medium text-accent">Sign out</Text>
                   </Pressable>
                 </Group>
               </ScrollView>
@@ -175,7 +175,7 @@ export function MoreSheet({
 function Group({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <View className="gap-1.5">
-      {title ? <Text className="px-4 text-xs font-sans-bold text-muted">{title}</Text> : null}
+      {title ? <Text className="px-4 text-sm font-sans-bold text-muted">{title}</Text> : null}
       <View className="overflow-hidden rounded-card border border-line-subtle bg-paper">
         {children}
       </View>
@@ -223,7 +223,7 @@ function SheetRow({
         </View>
         <Text
           numberOfLines={1}
-          className={`min-w-0 flex-1 text-base ${selected ? 'font-sans-bold text-ink' : 'font-sans-medium text-ink'}`}
+          className={`min-w-0 flex-1 text-[17px] ${selected ? 'font-sans-bold text-ink' : 'font-sans-medium text-ink'}`}
         >
           {label}
         </Text>

@@ -1,4 +1,5 @@
 #import "AldusDuoHinge.h"
+#import <React/RCTViewManager.h>
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
 
@@ -12,6 +13,10 @@
 
 #if __has_include(<UIKit/UIVerticalBarEdge.h>)
 #import <UIKit/UIVerticalBarEdge.h>
+#endif
+
+#if __has_include(<UIKit/UIGlassEffect.h>)
+#import <UIKit/UIGlassEffect.h>
 #endif
 
 static char kAldusDuoHingeInteractionKey;
@@ -192,10 +197,17 @@ RCT_EXPORT_METHOD(getState:(RCTPromiseResolveBlock)resolve
     if (!nav.navigationBar.hidden) {
       nav.navigationBar.hidden = YES;
     }
+    nav.navigationBar.alpha = 0.0;
     nav.navigationBar.userInteractionEnabled = NO;
   }
   if (!vc.navigationItem.hidesBackButton) {
     vc.navigationItem.hidesBackButton = YES;
+  }
+  if (vc.navigationItem.title.length > 0) {
+    vc.navigationItem.title = @"";
+  }
+  if (vc.title.length > 0) {
+    vc.title = @"";
   }
   for (UIViewController *child in vc.childViewControllers) {
     [self enforceHiddenNavigationBarsInController:child];
@@ -205,9 +217,23 @@ RCT_EXPORT_METHOD(getState:(RCTPromiseResolveBlock)resolve
   }
 }
 
+- (void)scheduleNavigationBarSuppressionForWindow:(UIWindow *)window {
+  if (!window.rootViewController) return;
+  [self enforceHiddenNavigationBarsInController:window.rootViewController];
+  __weak UIWindow *weakWindow = window;
+  __weak typeof(self) weakSelf = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    UIWindow *strongWindow = weakWindow;
+    __strong typeof(weakSelf) strongSelf = weakSelf;
+    if (strongWindow && strongSelf && strongWindow.rootViewController) {
+      [strongSelf enforceHiddenNavigationBarsInController:strongWindow.rootViewController];
+    }
+  });
+}
+
 - (BOOL)updateRegionsAndTraitsFromView:(UIView *)view {
-  if (view.window.rootViewController) {
-    [self enforceHiddenNavigationBarsInController:view.window.rootViewController];
+  if (view.window) {
+    [self scheduleNavigationBarSuppressionForWindow:view.window];
   }
   BOOL changed = NO;
 
@@ -386,5 +412,84 @@ RCT_EXPORT_METHOD(getState:(RCTPromiseResolveBlock)resolve
   [window addInteraction:interaction];
 }
 #endif
+
+@end
+
+/**
+ * Native iOS 26/27 Liquid Glass container view for the iPhone Duo vertical sidebar dock.
+ * Uses UIGlassEffect (regular, interactive) on iOS 26+ with graceful fallback to
+ * UIBlurEffectStyleSystemChromeMaterial on earlier iOS versions.
+ */
+@interface AldusLiquidGlassContainerView : UIView
+@property (nonatomic, assign) CGFloat cornerRadius;
+@property (nonatomic, strong, nullable) UIColor *glassTintColor;
+@end
+
+@implementation AldusLiquidGlassContainerView {
+  UIVisualEffectView *_effectView;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+  if (self = [super initWithFrame:frame]) {
+    _cornerRadius = 28.0;
+    self.backgroundColor = [UIColor clearColor];
+    self.clipsToBounds = YES;
+    self.layer.cornerRadius = _cornerRadius;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+
+    _effectView = [[UIVisualEffectView alloc] initWithEffect:[self buildGlassEffect]];
+    _effectView.frame = self.bounds;
+    _effectView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _effectView.userInteractionEnabled = NO;
+    [self insertSubview:_effectView atIndex:0];
+  }
+  return self;
+}
+
+- (UIVisualEffect *)buildGlassEffect {
+#if __has_include(<UIKit/UIGlassEffect.h>)
+  if (@available(iOS 26.0, *)) {
+    UIGlassEffect *glass = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
+    glass.interactive = YES;
+    if (_glassTintColor != nil) {
+      glass.tintColor = _glassTintColor;
+    }
+    return glass;
+  }
+#endif
+  return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial];
+}
+
+- (void)setCornerRadius:(CGFloat)cornerRadius {
+  _cornerRadius = cornerRadius;
+  self.layer.cornerRadius = cornerRadius;
+}
+
+- (void)setGlassTintColor:(UIColor *)glassTintColor {
+  _glassTintColor = glassTintColor;
+  _effectView.effect = [self buildGlassEffect];
+}
+
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  _effectView.frame = self.bounds;
+  [self sendSubviewToBack:_effectView];
+}
+
+@end
+
+@interface AldusLiquidGlassViewManager : RCTViewManager
+@end
+
+@implementation AldusLiquidGlassViewManager
+
+RCT_EXPORT_MODULE(AldusLiquidGlassView)
+
+- (UIView *)view {
+  return [[AldusLiquidGlassContainerView alloc] initWithFrame:CGRectZero];
+}
+
+RCT_EXPORT_VIEW_PROPERTY(cornerRadius, CGFloat)
+RCT_EXPORT_VIEW_PROPERTY(glassTintColor, UIColor)
 
 @end

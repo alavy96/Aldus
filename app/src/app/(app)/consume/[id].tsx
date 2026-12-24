@@ -37,6 +37,7 @@ import { readerSaveIndicator } from '@/lib/consumption/reader-status';
 import { api, errorMessage } from '@/lib/api';
 import { useDuoHinge } from '@/hooks/useDuoHinge';
 import { DuoVerticalDock, type DuoDockAction } from '@/components/shell/DuoVerticalDock';
+import { useReadAlongEnabled } from '@/lib/consumption/read-along-preference';
 
 type Mode = 'read' | 'listen';
 
@@ -101,6 +102,11 @@ function ConsumeLoading({ mode, onBack }: { mode: Mode; onBack: () => void }) {
   const { width: windowWidth } = useWindowDimensions();
   const compactNative = windowWidth < 600 && Platform.OS !== 'web';
   const insets = useSafeAreaInsets();
+  const duo = useDuoHinge();
+  const leadingBarInset =
+    duo.hasVerticalBar && duo.verticalBarEdge === 'leading' ? Math.max(insets.left, 88) : 0;
+  const trailingBarInset =
+    duo.hasVerticalBar && duo.verticalBarEdge === 'trailing' ? insets.right : 0;
 
   if (mode !== 'listen') {
     return (
@@ -116,20 +122,24 @@ function ConsumeLoading({ mode, onBack }: { mode: Mode; onBack: () => void }) {
 
   return (
     <View className="flex-1 bg-canvas">
-      <View
-        className={`flex-row items-center gap-2 border-b border-line bg-paper ${
-          compactNative ? 'min-h-11 pb-2' : 'min-h-[62px] pb-2'
-        }`}
-        style={{
-          paddingTop: Math.max(compactNative ? 10 : 12, insets.top + (compactNative ? 4 : 8)),
-          paddingLeft: Math.max(12, insets.left + 12),
-          paddingRight: Math.max(12, insets.right + 12),
-        }}
-      >
-        <IconButton icon="back" label="Back to work" kind="quiet" onPress={onBack} />
-        <Text numberOfLines={1} className="min-w-0 flex-1 text-base font-sans-bold text-ink">
-          Now playing
-        </Text>
+      <View className="bg-paper">
+        <View
+          className={`flex-row items-center gap-2 border-b border-line bg-paper ${
+            compactNative ? 'min-h-11 pb-2' : 'min-h-[62px] pb-2'
+          }`}
+          style={{
+            marginLeft: leadingBarInset,
+            marginRight: trailingBarInset,
+            paddingTop: Math.max(compactNative ? 10 : 12, insets.top + (compactNative ? 4 : 8)),
+            paddingLeft: leadingBarInset ? 20 : Math.max(16, insets.left + 16),
+            paddingRight: trailingBarInset ? 12 : Math.max(12, insets.right + 12),
+          }}
+        >
+          <IconButton icon="back" label="Back to work" kind="quiet" onPress={onBack} />
+          <Text numberOfLines={1} className="min-w-0 flex-1 text-base font-sans-bold text-ink">
+            Now playing
+          </Text>
+        </View>
       </View>
       <View
         className="mx-auto w-full max-w-[560px] flex-1 px-5"
@@ -149,6 +159,7 @@ function ConsumeWorkContent({ session }: { session: ReadingSession }) {
   const insets = useSafeAreaInsets();
   const duo = useDuoHinge();
   const useDuoSidebar = duo.hasVerticalBar && Platform.OS === 'ios';
+  const [readAlongEnabled, setReadAlongEnabled] = useReadAlongEnabled();
   const params = useLocalSearchParams<{ id: string; mode?: Mode; epub?: string; audio?: string }>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [contentsOpen, setContentsOpen] = useState(false);
@@ -434,70 +445,157 @@ function ConsumeWorkContent({ session }: { session: ReadingSession }) {
       selectedAudio &&
       (mode === 'listen' || readerInteractionReady),
   );
-  const duoConsumeActions: DuoDockAction[] = [
-    {
-      id: 'back',
-      label: 'Back to work',
-      shortLabel: 'Back',
-      icon: 'back',
-      onPress: leaveScreen,
-    },
-    ...(mode === 'read' && selectedEPUB && readerInteractionReady && controlsEnabled
-      ? [
-          {
-            id: 'contents',
-            label: 'Open table of contents',
-            shortLabel: 'Contents',
-            icon: 'contents' as const,
-            onPress: () => setContentsOpen(true),
-          },
-          {
-            id: 'search',
-            label: 'Search inside book',
-            shortLabel: 'Search',
-            icon: 'search' as const,
-            onPress: () => setReaderSearchOpen(true),
-          },
-          {
-            id: 'settings',
-            label: settingsOpen ? 'Close reader settings' : 'Open reader settings',
-            shortLabel: 'Style',
-            icon: 'settings' as const,
-            selected: settingsOpen,
-            onPress: () => setSettingsOpen((open) => !open),
-          },
-        ]
-      : []),
-    ...(canSwitchFormat
-      ? [
-          {
-            id: 'handoff',
-            label: mode === 'read' ? 'Switch to listening' : 'Switch to reading',
-            shortLabel: mode === 'read' ? 'Listen' : 'Read',
-            icon: mode === 'read' ? ('listen' as const) : ('read' as const),
-            tone: 'accent' as const,
-            disabled: formatSwitchBusy,
-            onPress: mode === 'read' ? handleListenMode : handleReadMode,
-          },
-        ]
-      : []),
-  ];
+  const listenControlsInSidebar = mode === 'listen' && useDuoSidebar && !duo.isTabletop;
+  const listenControlsLocked =
+    !controlsEnabled ||
+    state.mediaLoading ||
+    (state.initialAudioMS != null && !state.audioReady) ||
+    Boolean(pausedDevice) ||
+    Boolean(placeConflict);
+
+  const duoConsumeActions: DuoDockAction[] = listenControlsInSidebar
+    ? [
+        {
+          id: 'play-pause',
+          label: status.playing ? 'Pause' : 'Play',
+          icon: status.playing ? 'pause' : 'play',
+          tone: 'accent',
+          disabled: !status.isLoaded || listenControlsLocked,
+          onPress: handlePlayPause,
+        },
+        {
+          id: 'skip-back',
+          label: 'Rewind 15 seconds',
+          icon: 'skipBack',
+          disabled: !status.isLoaded || listenControlsLocked,
+          onPress: handleSkipBack,
+        },
+        {
+          id: 'skip-forward',
+          label: 'Skip forward 15 seconds',
+          icon: 'skipForward',
+          disabled: !status.isLoaded || listenControlsLocked,
+          onPress: handleSkipForward,
+        },
+        {
+          id: 'speed',
+          label: `Playback speed ${currentPlaybackRate} times`,
+          textLabel: `${currentPlaybackRate}×`,
+          disabled: !canAdjustPlaybackRate || listenControlsLocked,
+          onPress: cyclePlaybackRate,
+        },
+        {
+          id: 'sleep-timer',
+          label:
+            sleepTimerRemaining == null
+              ? 'Set sleep timer'
+              : `Sleep timer, ${formatAudioTime(sleepTimerRemaining)} remaining`,
+          icon: 'sleepTimer',
+          selected: sleepTimerRemaining != null,
+          disabled: !status.isLoaded || listenControlsLocked,
+          onPress: () => setSleepTimerOpen(true),
+        },
+        ...(passage
+          ? [
+              {
+                id: 'read-along',
+                label: 'Read along',
+                icon: 'readAlong' as const,
+                selected: readAlongEnabled,
+                onPress: () => setReadAlongEnabled(!readAlongEnabled),
+              },
+            ]
+          : []),
+        ...(canSwitchFormat
+          ? [
+              {
+                id: 'handoff',
+                label: 'Switch to reading',
+                icon: 'read' as const,
+                disabled: formatSwitchBusy,
+                onPress: handleReadMode,
+              },
+            ]
+          : []),
+        {
+          id: 'back',
+          label: 'Back to work',
+          icon: 'back',
+          onPress: leaveScreen,
+        },
+      ]
+    : [
+        {
+          id: 'back',
+          label: 'Back to work',
+          shortLabel: 'Back',
+          icon: 'back',
+          onPress: leaveScreen,
+        },
+        ...(mode === 'read' && selectedEPUB && readerInteractionReady && controlsEnabled
+          ? [
+              {
+                id: 'contents',
+                label: 'Open table of contents',
+                shortLabel: 'Contents',
+                icon: 'contents' as const,
+                onPress: () => setContentsOpen(true),
+              },
+              {
+                id: 'search',
+                label: 'Search inside book',
+                shortLabel: 'Search',
+                icon: 'search' as const,
+                onPress: () => setReaderSearchOpen(true),
+              },
+              {
+                id: 'settings',
+                label: settingsOpen ? 'Close reader settings' : 'Open reader settings',
+                shortLabel: 'Style',
+                icon: 'settings' as const,
+                selected: settingsOpen,
+                onPress: () => setSettingsOpen((open) => !open),
+              },
+            ]
+          : []),
+        ...(canSwitchFormat
+          ? [
+              {
+                id: 'handoff',
+                label: mode === 'read' ? 'Switch to listening' : 'Switch to reading',
+                shortLabel: mode === 'read' ? 'Listen' : 'Read',
+                icon: mode === 'read' ? ('listen' as const) : ('read' as const),
+                tone: 'accent' as const,
+                disabled: formatSwitchBusy,
+                onPress: mode === 'read' ? handleListenMode : handleReadMode,
+              },
+            ]
+          : []),
+      ];
+
+  const leadingBarInset =
+    useDuoSidebar && duo.verticalBarEdge === 'leading' ? Math.max(insets.left, 88) : 0;
+  const trailingBarInset =
+    useDuoSidebar && duo.verticalBarEdge === 'trailing' ? insets.right : 0;
 
   return (
     <View className="flex-1 bg-canvas">
-      <View
-        className={`flex-row items-center gap-2 border-b border-line bg-paper ${
-          compactNative ? 'min-h-11 pb-2' : 'min-h-[62px] pb-2'
-        }`}
-        style={{
-          paddingTop: Math.max(compactNative ? 10 : 12, insets.top + (compactNative ? 4 : 8)),
-          paddingLeft: Math.max(12, insets.left + 12),
-          paddingRight: Math.max(12, insets.right + 12),
-        }}
-      >
-        {!useDuoSidebar ? (
-          <IconButton icon="back" label="Back to work" kind="quiet" onPress={leaveScreen} />
-        ) : null}
+      <View className="bg-paper">
+        <View
+          className={`flex-row items-center gap-2 border-b border-line bg-paper ${
+            compactNative ? 'min-h-11 pb-2' : 'min-h-[62px] pb-2'
+          }`}
+          style={{
+            marginLeft: leadingBarInset,
+            marginRight: trailingBarInset,
+            paddingTop: Math.max(compactNative ? 10 : 12, insets.top + (compactNative ? 4 : 8)),
+            paddingLeft: leadingBarInset ? 20 : Math.max(16, insets.left + 16),
+            paddingRight: trailingBarInset ? 12 : Math.max(12, insets.right + 12),
+          }}
+        >
+          {!useDuoSidebar ? (
+            <IconButton icon="back" label="Back to work" kind="quiet" onPress={leaveScreen} />
+          ) : null}
         <View className="min-w-0 flex-1">
           <Text numberOfLines={1} className="text-base font-sans-bold text-ink">
             {mode === 'listen' ? 'Now playing' : work.title}
@@ -553,6 +651,7 @@ function ConsumeWorkContent({ session }: { session: ReadingSession }) {
             ) : null}
           </View>
         ) : null}
+        </View>
       </View>
       {process.env.EXPO_PUBLIC_ALDUS_IOS_ACCEPTANCE === '1' ? (
         <View className="border-b border-line bg-paper px-3 py-1">
