@@ -58,6 +58,7 @@ export function Dialog({
   const bottomSheet = sheet && windowWidth < 600;
   const insets = useSafeAreaInsets();
   const duo = useDuoHinge();
+  const floatingDuoCard = bottomSheet && duo.hasVerticalBar;
   const leadingBarInset =
     fullScreen && duo.hasVerticalBar && duo.verticalBarEdge === 'leading' ? insets.left : 0;
   const trailingBarInset =
@@ -111,11 +112,24 @@ export function Dialog({
       accessibilityViewIsModal
       aria-labelledby={titleId}
       role="dialog"
-      style={fullScreen ? { flex: 1 } : { maxHeight: dialogMaxHeight }}
+      style={
+        fullScreen
+          ? { flex: 1 }
+          : {
+              maxHeight: dialogMaxHeight,
+              ...(floatingDuoCard
+                ? { marginBottom: Math.max(insets.bottom + 8, 16) }
+                : undefined),
+            }
+      }
       className={
         fullScreen
           ? 'w-full bg-raised'
-          : `w-full overflow-hidden bg-raised ${bottomSheet ? 'rounded-t-dialog' : `rounded-dialog border border-line shadow-popover ${maxWidthClass}`} `
+          : `w-full overflow-hidden bg-raised ${
+              bottomSheet && !floatingDuoCard
+                ? 'rounded-t-dialog'
+                : `rounded-dialog border border-line shadow-popover ${maxWidthClass}`
+            } `
       }
     >
       <View
@@ -229,8 +243,8 @@ export function Dialog({
           style={
             !fullScreen
               ? {
-                  paddingLeft: Math.max(bottomSheet ? 0 : 16, insets.left),
-                  paddingRight: Math.max(bottomSheet ? 0 : 16, insets.right),
+                  paddingLeft: Math.max(floatingDuoCard ? 12 : bottomSheet ? 0 : 16, insets.left + (floatingDuoCard ? 12 : 0)),
+                  paddingRight: Math.max(floatingDuoCard ? 12 : bottomSheet ? 0 : 16, insets.right + (floatingDuoCard ? 12 : 0)),
                 }
               : undefined
           }

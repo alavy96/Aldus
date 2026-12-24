@@ -80,12 +80,12 @@ export function DuoVerticalDock({
   const dockWidth = Math.max(68, Math.round(isLeading ? insets.left : insets.right));
   const isShortLandscape = windowHeight < 540;
 
-  // Keep buttons strictly clear of any camera/status occlusion region along this vertical edge,
-  // and align the dock's horizontal center to match the status/cellular pill center X.
-  let topOffset = Math.max(insets.top + 12, windowHeight > windowWidth ? 168 : 114);
+  // Keep buttons strictly clear of any camera/status/Live Activity occlusion region along
+  // this vertical edge, and align horizontal center to match the status/cellular pill center X.
+  let topOffset = Math.max(insets.top + 12, windowHeight <= 700 ? 196 : 190);
   let bottomOffset = isShortLandscape
     ? Math.max(insets.bottom + 8, 12)
-    : Math.max(insets.bottom + 28, 36);
+    : Math.max(insets.bottom + 24, 28);
   let alignedCenterX: number | null = null;
 
   for (const region of duo.occlusionRegions) {
@@ -97,19 +97,45 @@ export function DuoVerticalDock({
     alignedCenterX = alignedCenterX === null ? regionCenterX : (alignedCenterX + regionCenterX) / 2;
     const regionCenterY = region.y + region.height / 2;
     if (regionCenterY < windowHeight * 0.5) {
-      topOffset = Math.max(topOffset, Math.ceil(region.y + region.height + 10));
+      topOffset = Math.max(topOffset, Math.ceil(region.y + region.height + 12));
     } else {
-      bottomOffset = Math.max(bottomOffset, Math.ceil(windowHeight - region.y + 10));
+      bottomOffset = Math.max(bottomOffset, Math.ceil(windowHeight - region.y + 12));
     }
   }
 
   const primaryActions = actions?.filter((a) => a.tone === 'accent') ?? [];
   const capsuleActions = actions?.filter((a) => a.tone !== 'accent') ?? [];
+  const availableHeight = Math.max(180, windowHeight - topOffset - bottomOffset);
   const compactItems = capsuleActions.length >= 6 || isShortLandscape;
-  const itemSize = compactItems ? 40 : 48;
-  const itemGap = compactItems ? 4 : 6;
-  const padY = compactItems ? 6 : 8;
-  const capsuleWidth = Math.min(dockWidth - 14, compactItems ? 56 : 60);
+  let floatingSize = 48;
+  let primaryGap = compactItems ? 8 : 12;
+  let itemSize = compactItems ? 40 : 48;
+  let itemGap = compactItems ? 4 : 6;
+  let padY = compactItems ? 6 : 8;
+
+  const primaryBlockHeight =
+    primaryActions.length > 0 ? primaryActions.length * (floatingSize + primaryGap) : 0;
+  let capsuleBudget = availableHeight - primaryBlockHeight - 6;
+  const neededCapsuleHeight =
+    capsuleActions.length > 0
+      ? capsuleActions.length * itemSize + (capsuleActions.length - 1) * itemGap + padY * 2
+      : 0;
+
+  if (capsuleActions.length > 0 && neededCapsuleHeight > capsuleBudget) {
+    floatingSize = 44;
+    primaryGap = 6;
+    itemGap = 2;
+    padY = 5;
+    const nextPrimaryHeight =
+      primaryActions.length > 0 ? primaryActions.length * (floatingSize + primaryGap) : 0;
+    capsuleBudget = availableHeight - nextPrimaryHeight - 4;
+    const fitted = Math.floor(
+      (capsuleBudget - padY * 2 - (capsuleActions.length - 1) * itemGap) / capsuleActions.length,
+    );
+    itemSize = Math.max(34, Math.min(itemSize, fitted));
+  }
+
+  const capsuleWidth = Math.min(dockWidth - 14, Math.max(itemSize + 14, compactItems ? 54 : 60));
   const capsuleRadius = Math.round(capsuleWidth / 2);
   const rimBorderColor = dark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.08)';
   const activeIndicatorBg = dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.09)';
@@ -146,8 +172,8 @@ export function DuoVerticalDock({
   const defaultCenterX = isLeading ? dockWidth / 2 : windowWidth - dockWidth / 2;
   const targetCenterX = alignedCenterX ?? defaultCenterX;
   const containerLeft = Math.max(
-    0,
-    Math.min(windowWidth - dockWidth, Math.round(targetCenterX - dockWidth / 2)),
+    4,
+    Math.min(windowWidth - dockWidth - 4, Math.round(targetCenterX - dockWidth / 2)),
   );
 
   const capsuleContent = (
@@ -212,12 +238,12 @@ export function DuoVerticalDock({
           flexGrow: 1,
           justifyContent: 'flex-end',
           alignItems: 'center',
-          gap: compactItems ? 8 : 12,
+          gap: primaryGap,
           paddingVertical: 2,
         }}
       >
         {primaryActions.map((action) => (
-          <DuoDockButton key={action.id} action={action} floating />
+          <DuoDockButton key={action.id} action={action} floating size={floatingSize} />
         ))}
         {capsuleActions.length > 0 || children ? (
           <View

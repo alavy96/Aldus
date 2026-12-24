@@ -112,7 +112,10 @@ function ConsumeLoading({ mode, onBack }: { mode: Mode; onBack: () => void }) {
     return (
       <View className="flex-1 bg-canvas">
         <SafeAreaView>
-          <View className="mx-auto w-full max-w-xl px-6">
+          <View
+            className="mx-auto w-full max-w-xl px-6"
+            style={{ marginLeft: leadingBarInset, marginRight: trailingBarInset }}
+          >
             <Loading layout="details" label="Opening your book…" />
           </View>
         </SafeAreaView>
@@ -143,7 +146,11 @@ function ConsumeLoading({ mode, onBack }: { mode: Mode; onBack: () => void }) {
       </View>
       <View
         className="mx-auto w-full max-w-[560px] flex-1 px-5"
-        style={{ paddingBottom: insets.bottom + 24 }}
+        style={{
+          paddingBottom: insets.bottom + 24,
+          marginLeft: leadingBarInset,
+          marginRight: trailingBarInset,
+        }}
       >
         <Loading layout="player" label="Opening your book…" />
       </View>
