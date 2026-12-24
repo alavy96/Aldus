@@ -15,6 +15,7 @@ import { Button, IconButton, EmptyState } from '@/components/ui';
 import { SyncIndicator, type ReaderSaveStatus } from './SyncIndicator';
 import { useIsDarkTheme, useThemeColors } from '@/components/ui/theme';
 import { Text, View } from '@/components/ui/tw';
+import { useDuoHinge } from '@/hooks/useDuoHinge';
 
 // Keep the web publication mounted during handoff; native releases it while listening.
 type ReaderViewProps = {
@@ -85,6 +86,8 @@ export function ReaderView({
   const { width } = useWindowDimensions();
   const colors = useThemeColors();
   const dark = useIsDarkTheme();
+  const duo = useDuoHinge();
+  const fullBleedNative = compactNative || duo.isTwoPageSpread || duo.isTabletop;
   // "Paper" is the app's own page: in the dark app it reads as a dark page instead of a white slab.
   const pagePreferences = useMemo(
     () =>
@@ -103,7 +106,7 @@ export function ReaderView({
           aria-hidden={!readerInteractionReady}
           {...(Platform.OS === 'web' ? { inert: !readerInteractionReady } : {})}
           className={
-            compactNative
+            fullBleedNative
               ? 'min-h-0 w-full flex-1'
               : 'min-h-0 w-full max-w-[1100px] flex-1 self-center px-4 pt-2.5'
           }

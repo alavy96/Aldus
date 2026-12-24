@@ -20,6 +20,7 @@ import { useReadAlongEnabled } from '@/lib/consumption/read-along-preference';
 import { EmptyState, IconButton, Loading, Notice } from '@/components/ui';
 import { layoutShift, textSwapEnter, textSwapExit } from '@/components/ui/motion';
 import { AnimatedView, Pressable, ScrollView, Text, View } from '@/components/ui/tw';
+import { useDuoHinge } from '@/hooks/useDuoHinge';
 
 // Header padding (16 top + 8 bottom) plus the gap between the cover and the title block (20).
 const COVER_SPACING = 44;
@@ -97,6 +98,7 @@ export function PlayerView({
   setSleepTimerOpen,
 }: PlayerViewProps) {
   const { width: windowWidth, fontScale } = useWindowDimensions();
+  const duo = useDuoHinge();
   const [audioScrubbing, setAudioScrubbing] = useState(false);
   const [listeningHeight, setListeningHeight] = useState(0);
   // Space above the fixed controls, and the height of the title block under the cover.
@@ -180,24 +182,37 @@ export function PlayerView({
     else setReadAlongEnabled(!readAlongEnabled);
   }
 
+  const tabletopTopHeight = duo.isTabletop
+    ? Math.max(180, duo.tabletopTopHeight - insets.top - 52)
+    : undefined;
+
   return selectedAudio ? (
     <ScrollView
       testID="audio-player-scroll"
-      scrollEnabled={!audioScrubbing}
+      scrollEnabled={!audioScrubbing && !duo.isTabletop}
       bounces={false}
       alwaysBounceVertical={false}
       className="flex-1"
       onLayout={(event) => setListeningHeight(event.nativeEvent.layout.height)}
-      contentContainerClassName="w-full flex-grow pt-4"
-      contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+      contentContainerClassName={duo.isTabletop ? 'w-full flex-1' : 'w-full flex-grow pt-4'}
+      contentContainerStyle={{ paddingBottom: duo.isTabletop ? insets.bottom + 12 : insets.bottom + 24 }}
     >
       <View
-        className="mx-auto w-full max-w-[560px] px-5"
-        style={{ height: listeningContentHeight }}
+        className={
+          duo.isTabletop
+            ? 'mx-auto w-full max-w-[560px] flex-1 px-5'
+            : 'mx-auto w-full max-w-[560px] px-5'
+        }
+        style={duo.isTabletop ? undefined : { height: listeningContentHeight }}
       >
         {pausedNotice ? <View className="pb-3 pt-1">{pausedNotice}</View> : null}
         <View
-          className={`min-h-0 flex-1 ${showReadAlong ? '' : 'justify-center'}`}
+          className={
+            duo.isTabletop
+              ? `w-full shrink-0 ${showReadAlong ? '' : 'justify-center'}`
+              : `min-h-0 flex-1 ${showReadAlong ? '' : 'justify-center'}`
+          }
+          style={tabletopTopHeight != null ? { height: tabletopTopHeight } : undefined}
           onLayout={(event) => setTopHeight(event.nativeEvent.layout.height)}
         >
           <AnimatedView

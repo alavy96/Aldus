@@ -45,6 +45,7 @@ import { flattenReaderContents } from '@/lib/consumption/reader-navigation';
 import { Text, View } from '@/components/ui/tw';
 import { IconButton, StatusBadge } from '@/components/ui';
 import { ReaderSaveFeedback } from '@/components/consumption/reader-save-feedback';
+import { useDuoHinge } from '@/hooks/useDuoHinge';
 
 type ReaderLocation = {
   selection?: EPUBSelectionRange;
@@ -146,6 +147,7 @@ export const EPUBReader = forwardRef<
   // for the loading spinner, which sits on the app-chrome `bg-paper` surface.
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
+  const duo = useDuoHinge();
   const reader = useRef<ReadiumViewRef>(null);
   const onErrorRef = useRef(onError);
   const segmentsRef = useRef(segments);
@@ -201,6 +203,20 @@ export const EPUBReader = forwardRef<
         preferences.theme === 'night' ? lightColors.readerNightPaper : lightColors.paper,
       textColor: preferences.theme === 'night' ? lightColors.readerNightInk : lightColors.ink,
       scroll: preferences.layout === 'scrolled',
+      ...(preferences.layout !== 'scrolled'
+        ? {
+            columnCount: duo.isTwoPageSpread
+              ? ('2' as const)
+              : duo.isFoldableIPhone
+                ? ('1' as const)
+                : ('auto' as const),
+            spread: duo.isTwoPageSpread
+              ? ('always' as const)
+              : duo.isFoldableIPhone
+                ? ('never' as const)
+                : ('auto' as const),
+          }
+        : {}),
       fontSize: preferences.zoom,
       fontFamily:
         preferences.fontFamily === 'publisher'
@@ -211,7 +227,9 @@ export const EPUBReader = forwardRef<
               ? 'OpenDyslexic'
               : 'serif',
       lineHeight: preferences.lineHeight,
-      pageMargins: preferences.margin,
+      pageMargins: duo.isTwoPageSpread
+        ? Math.max(preferences.margin, duo.creaseGutterWidth >= 32 ? 2.5 : 2.25)
+        : preferences.margin,
       theme:
         preferences.theme === 'night'
           ? ('dark' as const)
@@ -220,6 +238,9 @@ export const EPUBReader = forwardRef<
             : ('light' as const),
     }),
     [
+      duo.creaseGutterWidth,
+      duo.isFoldableIPhone,
+      duo.isTwoPageSpread,
       preferences.fontFamily,
       preferences.layout,
       preferences.lineHeight,
@@ -725,10 +746,15 @@ export const EPUBReader = forwardRef<
       </View>
     );
 
+  const tabletopReaderHeight = duo.isTabletop
+    ? Math.max(180, duo.tabletopTopHeight - insets.top - 52)
+    : undefined;
+
   return (
     <View className="min-h-0 flex-1 bg-paper">
       <View
-        className="min-h-0 flex-1"
+        className={duo.isTabletop ? 'w-full shrink-0' : 'min-h-0 flex-1'}
+        style={tabletopReaderHeight != null ? { height: tabletopReaderHeight } : undefined}
         onLayout={(event) => {
           const { width, height } = event.nativeEvent.layout;
           if (readerSize.current.width === width && readerSize.current.height === height) return;
@@ -757,7 +783,67 @@ export const EPUBReader = forwardRef<
           onSelectionAction={handleSelection}
         />
       </View>
-      {compactChrome || preferences?.layout !== 'scrolled' ? (
+      {duo.isTabletop ? (
+        <View
+          className="min-h-0 flex-1 items-center justify-center gap-6 border-t border-line bg-panel px-6"
+          style={{ paddingBottom: insets.bottom + 12 }}
+        >
+          <View className="min-h-10 items-center justify-center">
+            {saveFeedback || resumeDecorations.length ? (
+              <ReaderSaveFeedback result={saveFeedback ?? 'restored'} />
+            ) : statusTone === 'warning' && displayedStatus ? (
+              <View accessibilityLiveRegion="polite" accessibilityLabel={displayedStatus}>
+                <StatusBadge tone="warning" icon="warning" label={displayedStatus} />
+              </View>
+            ) : (
+              <Text
+                accessibilityLiveRegion="polite"
+                accessibilityLabel={
+                  displayedStatus ? `Reading status: ${displayedStatus}` : 'Tabletop reader'
+                }
+                numberOfLines={2}
+                className="text-center text-sm text-muted"
+              >
+                {displayedStatus ?? 'Tabletop reader'}
+              </Text>
+            )}
+          </View>
+          {preferences?.layout !== 'scrolled' ? (
+            <View className="w-full max-w-[360px] flex-row items-center justify-around">
+              <IconButton
+                icon="previousPage"
+                label="Previous page"
+                kind="secondary"
+                size="large"
+                onPress={() => {
+                  if (restoring.current) return;
+                  pendingRestore.current = undefined;
+                  clearHighlight();
+                  clearFeedback();
+                  selectedTextLocation.current = undefined;
+                  direction.current = 'backward';
+                  reader.current?.goBackward();
+                }}
+              />
+              <IconButton
+                icon="nextPage"
+                label="Next page"
+                kind="primary"
+                size="large"
+                onPress={() => {
+                  if (restoring.current) return;
+                  pendingRestore.current = undefined;
+                  clearHighlight();
+                  clearFeedback();
+                  selectedTextLocation.current = undefined;
+                  direction.current = 'forward';
+                  reader.current?.goForward();
+                }}
+              />
+            </View>
+          ) : null}
+        </View>
+      ) : compactChrome || preferences?.layout !== 'scrolled' ? (
         <View
           className="min-h-12 shrink-0 flex-row items-center justify-between border-t border-line bg-paper px-2"
           style={compactChrome ? { paddingBottom: insets.bottom } : undefined}
