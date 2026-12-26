@@ -17,7 +17,13 @@ app/src/app/onsets.tsx
 docs/.astro/
 docs/dist/
 docs/node_modules/
-app/ios/
+app/ios/Pods/
+app/ios/build/
+app/ios/build-derived/
+app/ios/.xcode.env.local
+app/ios/*.xcworkspace/xcuserdata/
+app/ios/*.xcodeproj/xcuserdata/
+build-sim/
 app/android/
 server/aldus
 server/app
