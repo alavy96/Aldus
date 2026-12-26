@@ -741,7 +741,7 @@ export const EPUBReader = forwardRef<
       </View>
     );
 
-  const tabletopHeaderOffset = insets.top + (compactChrome ? 44 : 70);
+  const tabletopHeaderOffset = insets.top + 38;
   const tabletopReaderHeight = duo.isTabletop
     ? Math.max(180, duo.tabletopTopHeight - tabletopHeaderOffset)
     : undefined;
@@ -849,9 +849,9 @@ export const EPUBReader = forwardRef<
         </View>
       ) : compactChrome || preferences?.layout !== 'scrolled' ? (
         <View
-          className="min-h-12 shrink-0 flex-row items-center justify-between border-t border-line bg-paper"
+          className="min-h-8 shrink-0 flex-row items-center justify-between border-t border-line bg-paper py-0.5"
           style={{
-            paddingBottom: insets.bottom,
+            paddingBottom: Math.max(4, insets.bottom - 10),
             marginLeft: duo.hasVerticalBar && duo.verticalBarEdge === 'leading' ? insets.left : 0,
             marginRight: duo.hasVerticalBar && duo.verticalBarEdge === 'trailing' ? insets.right : 0,
             paddingLeft:
@@ -869,6 +869,7 @@ export const EPUBReader = forwardRef<
               icon="previousPage"
               label="Previous page"
               kind="quiet"
+              size="small"
               onPress={() => {
                 if (restoring.current) return;
                 pendingRestore.current = undefined;
@@ -880,9 +881,9 @@ export const EPUBReader = forwardRef<
               }}
             />
           ) : (
-            <View className="h-11 w-11" />
+            <View className="h-8 w-8" />
           )}
-          <View className="min-h-12 min-w-0 flex-1 items-center justify-center">
+          <View className="min-h-8 min-w-0 flex-1 items-center justify-center">
             {saveFeedback || resumeDecorations.length ? (
               <ReaderSaveFeedback result={saveFeedback ?? 'restored'} />
             ) : statusTone === 'warning' && displayedStatus ? (
@@ -896,7 +897,7 @@ export const EPUBReader = forwardRef<
                   displayedStatus ? `Reading status: ${displayedStatus}` : 'Page navigation'
                 }
                 numberOfLines={1}
-                className="text-center text-xs text-muted"
+                className="text-center text-[11px] text-muted"
               >
                 {displayedStatus ?? 'Page navigation'}
               </Text>
@@ -908,6 +909,7 @@ export const EPUBReader = forwardRef<
               icon="nextPage"
               label="Next page"
               kind="quiet"
+              size="small"
               onPress={() => {
                 if (restoring.current) return;
                 pendingRestore.current = undefined;
@@ -919,7 +921,7 @@ export const EPUBReader = forwardRef<
               }}
             />
           ) : (
-            <View className="h-11 w-11" />
+            <View className="h-8 w-8" />
           )}
         </View>
       ) : null}

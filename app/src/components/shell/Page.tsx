@@ -141,7 +141,7 @@ export function PageHeader({
 
   return (
     <View
-      className={`min-h-[72px] flex-row flex-wrap justify-between gap-3 border-b border-line py-3 ${paddingClass} ${layoutClass}`}
+      className={`min-h-[54px] flex-row flex-wrap justify-between gap-2 border-b border-line py-2 ${paddingClass} ${layoutClass}`}
     >
       <View className="min-w-0 max-w-full gap-0.5">
         {showBreadcrumbs ? <Breadcrumbs items={breadcrumbs ?? []} /> : null}
@@ -241,7 +241,7 @@ export function Page({
       ) : null}
       <View className="flex-1 bg-canvas">
         {mobile ? (
-          <View className="min-h-14 flex-row items-center border-b border-line-subtle bg-canvas px-3 py-1">
+          <View className="min-h-10 flex-row items-center border-b border-line-subtle bg-canvas px-3 py-1">
             <View className="w-[72px] items-start">
               {mobileBack || (
                 <Pressable

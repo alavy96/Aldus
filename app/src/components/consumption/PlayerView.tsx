@@ -161,7 +161,7 @@ export function PlayerView({
     topHeight > 0 && textHeight > 0
       ? Math.max(pausedNotice ? PAUSED_MIN_COVER_HEIGHT : MIN_COVER_HEIGHT, coverRoom)
       : Math.round(listeningContentHeight * 0.4);
-  const coverHeight = compactHeader ? 64 : fittedCoverHeight;
+  const coverHeight = compactHeader ? 44 : fittedCoverHeight;
   // A synced book opens into read-along a moment later; showing the full cover first would
   // flash it large and then snap it small, so wait for that switch too, up to a limit.
   const readAlongPending = readAlongOn && (restoringPlace || !status.isLoaded) && !pausedNotice;
@@ -169,7 +169,7 @@ export function PlayerView({
     coverWaitExpired ||
     (artSettled && topHeight > 0 && (compactHeader || textHeight > 0) && !readAlongPending);
   const coverWidth = compactHeader
-    ? Math.round(Math.min(96, 64 * artRatio))
+    ? Math.round(Math.min(64, 44 * artRatio))
     : Math.round(Math.min(windowWidth - 40, 340, coverHeight * artRatio));
 
   function handleArtLoad({ width, height }: { width: number; height: number }) {
@@ -184,7 +184,7 @@ export function PlayerView({
   }
 
   const controlsInDuoSidebar = duo.hasVerticalBar && !duo.isTabletop && Platform.OS === 'ios';
-  const tabletopHeaderOffset = insets.top + (windowWidth < 600 ? 44 : 70);
+  const tabletopHeaderOffset = insets.top + 38;
   const tabletopTopHeight = duo.isTabletop
     ? Math.max(180, duo.tabletopTopHeight - tabletopHeaderOffset)
     : undefined;
@@ -197,9 +197,15 @@ export function PlayerView({
       alwaysBounceVertical={false}
       className="flex-1"
       onLayout={(event) => setListeningHeight(event.nativeEvent.layout.height)}
-      contentContainerClassName={duo.isTabletop ? 'w-full flex-1' : 'w-full flex-grow pt-4'}
+      contentContainerClassName={
+        duo.isTabletop ? 'w-full flex-1' : showReadAlong ? 'w-full flex-grow pt-1' : 'w-full flex-grow pt-3'
+      }
       contentContainerStyle={{
-        paddingBottom: duo.isTabletop || controlsInDuoSidebar ? insets.bottom + 12 : insets.bottom + 24,
+        paddingBottom: controlsInDuoSidebar
+          ? Math.max(6, insets.bottom - 6)
+          : duo.isTabletop
+            ? insets.bottom + 8
+            : insets.bottom + 20,
         paddingLeft: insets.left,
         paddingRight: insets.right,
       }}
@@ -225,7 +231,7 @@ export function PlayerView({
           <AnimatedView
             layout={headerLayout}
             className={
-              compactHeader ? 'flex-row items-center gap-4 py-2' : 'items-center gap-5 pb-2 pt-4'
+              compactHeader ? 'flex-row items-center gap-3 py-1' : 'items-center gap-5 pb-2 pt-4'
             }
           >
             <AnimatedView
@@ -255,26 +261,28 @@ export function PlayerView({
               className={compactHeader ? 'min-w-0 flex-1 gap-1' : 'w-full items-center gap-1.5'}
             >
               <Text
-                numberOfLines={2}
-                className={`${compactHeader ? 'text-lg leading-6' : 'text-center text-[26px] leading-8'} font-editorial text-ink`}
+                numberOfLines={compactHeader ? 1 : 2}
+                className={`${compactHeader ? 'text-base leading-5' : 'text-center text-[26px] leading-8'} font-editorial text-ink`}
               >
                 {work.title}
               </Text>
               <Text
                 numberOfLines={1}
-                className={`text-sm text-text-secondary ${compactHeader ? '' : 'text-center'}`}
+                className={`text-xs text-text-secondary ${compactHeader ? '' : 'text-center text-sm'}`}
               >
                 {work.author || 'Unknown author'}
               </Text>
-              <Text
-                numberOfLines={2}
-                className={
-                  compactHeader ? 'mt-1 text-xs text-muted' : 'text-center text-sm text-muted'
-                }
-              >
-                {selectedAudio.representation.label}
-              </Text>
-              {progressStatus ? (
+              {!showReadAlong ? (
+                <Text
+                  numberOfLines={2}
+                  className={
+                    compactHeader ? 'mt-0.5 text-xs text-muted' : 'text-center text-sm text-muted'
+                  }
+                >
+                  {selectedAudio.representation.label}
+                </Text>
+              ) : null}
+              {progressStatus && !showReadAlong ? (
                 <Text
                   accessibilityLiveRegion="polite"
                   className={`pt-1 text-xs font-sans-semibold text-muted ${compactHeader ? '' : 'text-center'}`}
@@ -307,7 +315,7 @@ export function PlayerView({
         ) : null}
         {(status.isLoaded && !restoringPlace) || status.error ? (
           <>
-            <View className="w-full gap-1 pt-4">
+            <View className="w-full gap-0.5 pt-1">
               <AudioScrubber
                 key={audioID}
                 position={status.currentTime}
@@ -318,11 +326,12 @@ export function PlayerView({
               />
             </View>
             {chapter ? (
-              <View className="mt-3 w-full flex-row items-center gap-2 rounded-control bg-panel/60 px-1 py-1.5">
+              <View className="mt-1.5 w-full flex-row items-center gap-1 rounded-control bg-panel/60 px-1 py-0.5">
                 <IconButton
                   icon="previousPage"
                   label="Previous chapter"
                   kind="quiet"
+                  size="small"
                   disabled={!chapter.previous || controlsLocked}
                   onPress={handlePreviousChapter}
                 />
@@ -330,19 +339,20 @@ export function PlayerView({
                   accessibilityRole="button"
                   accessibilityLabel={`View chapters. Current chapter: ${chapter.current.title}`}
                   onPress={() => setChaptersOpen(true)}
-                  className="min-h-11 min-w-0 flex-1 items-center justify-center gap-0.5 rounded-control px-1 focus-visible:border focus-visible:border-focus"
+                  className="min-h-8 min-w-0 flex-1 flex-row items-center justify-center gap-1.5 rounded-control px-1 focus-visible:border focus-visible:border-focus"
                 >
-                  <Text numberOfLines={1} className="text-center text-sm font-sans-bold text-ink">
+                  <Text numberOfLines={1} className="shrink text-xs font-sans-bold text-ink">
                     {chapter.current.title}
                   </Text>
-                  <Text className="text-center text-[11px] font-sans-semibold uppercase tracking-[1px] text-subtle">
-                    {chapter.index + 1} of {audioChapters.length} · View chapters
+                  <Text className="shrink-0 text-[11px] font-sans-semibold text-subtle">
+                    · {chapter.index + 1}/{audioChapters.length}
                   </Text>
                 </Pressable>
                 <IconButton
                   icon="nextPage"
                   label="Next chapter"
                   kind="quiet"
+                  size="small"
                   disabled={!chapter.next || controlsLocked}
                   onPress={handleNextChapter}
                 />

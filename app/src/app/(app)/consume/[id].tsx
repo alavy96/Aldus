@@ -127,19 +127,17 @@ function ConsumeLoading({ mode, onBack }: { mode: Mode; onBack: () => void }) {
     <View className="flex-1 bg-canvas">
       <View className="bg-paper">
         <View
-          className={`flex-row items-center gap-2 border-b border-line bg-paper ${
-            compactNative ? 'min-h-11 pb-2' : 'min-h-[62px] pb-2'
-          }`}
+          className="min-h-[34px] flex-row items-center gap-2 border-b border-line bg-paper py-1"
           style={{
             marginLeft: leadingBarInset,
             marginRight: trailingBarInset,
-            paddingTop: Math.max(compactNative ? 10 : 12, insets.top + (compactNative ? 4 : 8)),
+            paddingTop: Math.max(4, insets.top),
             paddingLeft: leadingBarInset ? 20 : Math.max(16, insets.left + 16),
             paddingRight: trailingBarInset ? 12 : Math.max(12, insets.right + 12),
           }}
         >
           <IconButton icon="back" label="Back to work" kind="quiet" onPress={onBack} />
-          <Text numberOfLines={1} className="min-w-0 flex-1 text-base font-sans-bold text-ink">
+          <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-sans-bold text-ink">
             Now playing
           </Text>
         </View>
@@ -589,13 +587,11 @@ function ConsumeWorkContent({ session }: { session: ReadingSession }) {
     <View className="flex-1 bg-canvas">
       <View className="bg-paper">
         <View
-          className={`flex-row items-center gap-2 border-b border-line bg-paper ${
-            compactNative ? 'min-h-11 pb-2' : 'min-h-[62px] pb-2'
-          }`}
+          className="min-h-[34px] flex-row items-center gap-2 border-b border-line bg-paper py-1"
           style={{
             marginLeft: leadingBarInset,
             marginRight: trailingBarInset,
-            paddingTop: Math.max(compactNative ? 10 : 12, insets.top + (compactNative ? 4 : 8)),
+            paddingTop: Math.max(4, insets.top),
             paddingLeft: leadingBarInset ? 20 : Math.max(16, insets.left + 16),
             paddingRight: trailingBarInset ? 12 : Math.max(12, insets.right + 12),
           }}
@@ -603,16 +599,16 @@ function ConsumeWorkContent({ session }: { session: ReadingSession }) {
           {!useDuoSidebar ? (
             <IconButton icon="back" label="Back to work" kind="quiet" onPress={leaveScreen} />
           ) : null}
-        <View className="min-w-0 flex-1">
-          <Text numberOfLines={1} className="text-base font-sans-bold text-ink">
-            {mode === 'listen' ? 'Now playing' : work.title}
-          </Text>
-          {mode === 'read' ? (
-            <Text numberOfLines={1} className="mt-0.5 text-xs text-muted">
-              {work.author || 'Unknown author'}
+          <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
+            <Text numberOfLines={1} className="shrink text-sm font-sans-bold leading-tight text-ink">
+              {mode === 'listen' ? 'Now playing' : work.title}
             </Text>
-          ) : null}
-        </View>
+            {mode === 'read' ? (
+              <Text numberOfLines={1} className="shrink text-[11px] leading-tight text-muted">
+                · {work.author || 'Unknown author'}
+              </Text>
+            ) : null}
+          </View>
         {!useDuoSidebar ? (
           <View className="flex-row gap-2">
             {mode === 'read' && selectedEPUB ? (
