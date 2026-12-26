@@ -1,20 +1,25 @@
-name: Build Unsigned Aldus IPA
+name: Build & Upload Aldus Duo (TestFlight)
 
 on:
-  push:
-    branches: ["main"]
-    paths:
-      - "app/**"
-      - ".github/workflows/build-ipa.yml"
   workflow_dispatch:
+    inputs:
+      build_number:
+        description: "CFBundleVersion for TestFlight (leave blank to auto-increment)"
+        required: false
+        default: ""
+      upload_testflight:
+        description: "Cloud-sign and upload to TestFlight"
+        required: false
+        type: boolean
+        default: true
 
 concurrency:
-  group: build-unsigned-ipa-${{ github.ref }}
+  group: build-aldus-ios-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build Unsigned Aldus IPA (Xcode 27)
+    name: Build & Upload Aldus Duo (Xcode 27)
     runs-on: xcode-27
     timeout-minutes: 90
 
@@ -54,6 +59,7 @@ jobs:
         run: |
           bunx expo prebuild --platform ios --clean --no-install
           test -f ios/Aldus/AldusDuoHinge.m
+          test -f ios/Aldus/SceneDelegate.swift
           echo "export NODE_BINARY=$(command -v node)" > ios/.xcode.env.local
 
       - name: Install CocoaPods dependencies
@@ -65,7 +71,17 @@ jobs:
           pod --version
           pod install --repo-update
 
-      - name: Archive unsigned Release
+      - name: Resolve build number
+        id: ver
+        run: |
+          BN="${{ inputs.build_number }}"
+          if [ -z "$BN" ]; then
+            BN="$((6 + GITHUB_RUN_NUMBER))"
+          fi
+          echo "build_number=$BN" >> "$GITHUB_OUTPUT"
+          echo "Using CFBundleVersion=$BN"
+
+      - name: Archive Release (iphoneos)
         working-directory: app/ios
         env:
           NODE_ENV: production
@@ -79,22 +95,75 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath build-derived/Aldus.xcarchive \
             -derivedDataPath build-derived \
+            DEVELOPMENT_TEAM=5T3LJH68H8 \
+            PRODUCT_BUNDLE_IDENTIFIER=com.alavy96.aldus \
+            CURRENT_PROJECT_VERSION="${{ steps.ver.outputs.build_number }}" \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_ENTITLEMENTS="" \
             CODE_SIGNING_ALLOWED=NO
+
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ steps.ver.outputs.build_number }}" \
+            build-derived/Aldus.xcarchive/Products/Applications/Aldus.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :ApplicationProperties:CFBundleVersion ${{ steps.ver.outputs.build_number }}" \
+            build-derived/Aldus.xcarchive/Info.plist
+
+          SDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" build-derived/Aldus.xcarchive/Products/Applications/Aldus.app/Info.plist)
+          echo "DTSDKName=$SDK"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" build-derived/Aldus.xcarchive/Products/Applications/Aldus.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" build-derived/Aldus.xcarchive/Products/Applications/Aldus.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" build-derived/Aldus.xcarchive/Products/Applications/Aldus.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName" \
+            build-derived/Aldus.xcarchive/Products/Applications/Aldus.app/Info.plist
+          test -f build-derived/Aldus.xcarchive/Products/Applications/Aldus.app/main.jsbundle
+
+      - name: Cloud-sign and upload to TestFlight
+        if: ${{ inputs.upload_testflight != false }}
+        working-directory: app/ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_B64: ${{ secrets.ASC_PRIVATE_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          KEY_FILE="$(mktemp "${RUNNER_TEMP}/asc-key.XXXXXX.p8")"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          chmod 600 "$KEY_FILE"
+          printf %s "$ASC_PRIVATE_KEY_B64" | base64 --decode > "$KEY_FILE"
+
+          cat > build-derived/ExportOptions.plist <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>destination</key>
+            <string>upload</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>teamID</key>
+            <string>5T3LJH68H8</string>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -exportArchive \
+            -archivePath build-derived/Aldus.xcarchive \
+            -exportOptionsPlist build-derived/ExportOptions.plist \
+            -exportPath build-derived/TF-export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_FILE" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
 
       - name: Package Aldus-unsigned.ipa
         working-directory: app/ios
         run: |
           mkdir -p build-derived/IPA/Payload
           cp -R build-derived/Aldus.xcarchive/Products/Applications/Aldus.app build-derived/IPA/Payload/
-          SDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" build-derived/IPA/Payload/Aldus.app/Info.plist)
-          echo "DTSDKName=$SDK"
-          /usr/libexec/PlistBuddy -c "Print :DTXcode" build-derived/IPA/Payload/Aldus.app/Info.plist
-          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" build-derived/IPA/Payload/Aldus.app/Info.plist
-          test -f build-derived/IPA/Payload/Aldus.app/main.jsbundle
-          (cd build-derived/IPA && zip -r ../../build-derived/Aldus-unsigned.ipa Payload)
+          (cd build-derived/IPA && zip -qr ../../build-derived/Aldus-unsigned.ipa Payload)
           ls -lh build-derived/Aldus-unsigned.ipa
 
       - name: Upload Aldus-unsigned.ipa
